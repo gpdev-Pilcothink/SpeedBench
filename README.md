@@ -1,0 +1,148 @@
+# SpeedBench
+
+A terminal benchmark for **vLLM**, **SGLang**, and **llama.cpp**. Review saved runs offline, compare workloads, or start a new test from the same terminal.
+
+## Start in CMD
+
+Download or clone the project, open its folder in Windows Command Prompt, and type one command.
+
+```bat
+speedbench
+```
+
+The included `speedbench.cmd` selects the project's virtual environment when available and otherwise uses Python on your PATH. Python 3.10 or newer is required. From a source checkout on other platforms, use `python -m speedbench`.
+
+The viewer opens the latest saved result in `runs/`. It reads local files only. If you have no results yet, press **N** to start your first test.
+
+| Key | Action |
+| --- | --- |
+| ↑ / ↓ | Select a workload and see its timing and token counts |
+| 1 / 2 / 3 / 4 | Switch between Decode, Prefill, TTFT, and Total |
+| ← / → | Browse older and newer runs |
+| N | Start a new benchmark |
+| Q | Return to the command prompt |
+
+## Run a benchmark
+
+1. Press **N** in the viewer.
+2. Enter your running inference server's IP. A bare IP uses HTTP port **8000**. For a different port, enter `host:port`. For HTTPS or a gateway, paste the full base URL.
+3. Press **Enter** to run all eight workloads or choose one by number. SpeedBench shows warmup and measurement progress, then opens the results in the terminal.
+
+The first benchmark downloads a small public data pack to `.speedbench/nvidia.jsonl` and reuses it on later runs. With default counts, the full suite sends 8 warmups and 24 measured requests. Each workload gets one warmup followed by three measurements. The default input target is 1,024 tokens and the output limit is 128 tokens. A response that reaches the limit counts as a completed speed measurement, including reasoning tokens.
+
+## Install the command
+
+To make `speedbench` available outside the source directory, install it from the folder containing `pyproject.toml`.
+
+```console
+python -m pip install .
+speedbench --help
+```
+
+Optional extras add JSON Schema validation and local token counting.
+
+```console
+python -m pip install ".[validation,tokenizer]"
+```
+
+## Command-line examples
+
+These commands prompt for the server address. To supply it directly, put your IP after `run` or use `--url`. SpeedBench queries `GET /v1/models` and uses the first model ID. If discovery fails, pass the registered ID with `--model`. Set the `SPEEDBENCH_API_KEY` environment variable if the endpoint uses bearer authentication.
+
+```console
+speedbench run
+speedbench run --workload all
+speedbench run --workload code --max-output-tokens 256
+speedbench run --workload math --warmup 0 --requests 5
+```
+
+The `run` command defaults to prose. To compare single-stream and concurrent throughput, choose new run directories and use the same endpoint for both runs. Press **Q** after each measurement to return to the shell.
+
+```console
+speedbench run --requests 12 --concurrency 1 --label C1 --out runs/c1
+speedbench run --requests 12 --concurrency 4 --label C4 --out runs/c4
+speedbench compare runs/c1 runs/c4
+speedbench report runs/c4
+```
+
+`compare` flags differences in benchmark conditions, including concurrency. For cross-engine comparisons under the same load, use matching condition IDs and the same data pack. Record model revision, quantization, hardware, reasoning settings, and speculative decoding configuration alongside your results.
+
+## Data used by each workload
+
+The default pack uses English-language samples. The counts below describe one prepared pack. Upstream data and filtering may change them. Downloaded corpora and generated packs stay outside the source distribution.
+
+| Workload | Input and generation task | Source | Samples |
+| --- | --- | --- | ---: |
+| `prose` | Explain a passage assembled from technical documents. Four source documents cover Holoscan, MDL, DevOps, and VR. | [NVIDIA Retrieval-Synthetic-NVDocs-v1, sample corpus](https://huggingface.co/datasets/nvidia/Retrieval-Synthetic-NVDocs-v1/tree/1c0d1856f3fb595b2dda98d4b61061fa6d782d51/sample_corpus/nv_pp_random) | 12 |
+| `code` | Solve a programming problem in Python. We sample complete questions from the first 8 MiB of the first InfiniByte JSONL shard. | [NVIDIA Nemotron Competitive Programming v1, InfiniByte](https://huggingface.co/datasets/nvidia/Nemotron-Competitive-Programming-v1#infinibyte) | 187 |
+| `json` | Generate a JSON object from a supplied instruction and schema. We select JSON tasks from the first 200 training rows and skip tool agents. The schema is part of the prompt. | [NVIDIA Nemotron RL Instruction Following Structured Outputs v2](https://huggingface.co/datasets/nvidia/Nemotron-RL-Instruction-Following-Structured-Outputs-v2) | 82 |
+| `random` | Generate fresh sentences from examples shuffled with a fixed seed. The inputs are natural-language sentences. | [NVIDIA NVDocs](https://huggingface.co/datasets/nvidia/Retrieval-Synthetic-NVDocs-v1) | 12 |
+| `literature` | Continue a Shakespeare excerpt with dialogue and stage directions. Each sample starts at a different position in the corpus. | [Shakespeare text distributed with NVIDIA AIPerf](https://github.com/ai-dynamo/aiperf/blob/main/ATTRIBUTIONS.md#shakespeare-complete-works) | 12 |
+| `pattern` | Repeat the digit `7` separated by single spaces. A varied NVDocs passage supplies input context. The instruction tells the model to ignore that text. | SpeedBench instruction with [NVIDIA NVDocs](https://huggingface.co/datasets/nvidia/Retrieval-Synthetic-NVDocs-v1) context | 12 |
+| `math` | Answer one complete math problem with a short justification. We sample distinct questions from the first 1 MiB of the training file. | [NVIDIA Nemotron RL OpenMathReasoning](https://huggingface.co/datasets/nvidia/Nemotron-RL-math-OpenMathReasoning) | 128 |
+| `reasoning` | Solve a deduction puzzle. We filter the first 1 MiB of training records for knights and knaves, propositional logic, self-reference, syllogisms, and zebra puzzles. | [NVIDIA Nemotron RL ReasoningGym v1](https://huggingface.co/datasets/nvidia/Nemotron-RL-ReasoningGym-v1) | 23 |
+
+NVIDIA Corporation identifies the five NVIDIA datasets above as [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). AIPerf lists the Shakespeare text as public domain. SpeedBench extracts questions, adds task instructions, and selects, rearranges, or shortens reference text as described above. Each prepared record includes a source identifier. The generator uses pinned revisions for NVDocs, InfiniByte, OpenMathReasoning, and ReasoningGym. For the live Structured Outputs viewer and AIPerf asset it records content hashes. Keep a copy of your prepared pack for exact replay.
+
+### Data options
+
+- `speedbench prepare-data` downloads or refreshes the default pack. `--out` on this command writes a JSONL file to a specific location. Use that file with `run --prompt-file`.
+- `--dataset auto` is the default. When an older pack lacks a selected workload, SpeedBench reports the gap and uses offline demo samples for that workload. Run `prepare-data` to refresh the pack.
+- `--dataset nvidia` requires all requested workloads in the prepared pack. Both `auto` and `nvidia` download the pack when missing. A download failure stops the run and leaves existing files intact.
+- `--dataset demo` uses original English examples bundled with SpeedBench and skips dataset downloads. These cover short explanations, Python tasks, JSON generation, shuffled sentences, play scenes, the repeated digit, math questions, and logic puzzles.
+- `--prompt-file` loads your own UTF-8 JSONL and skips dataset downloads. Every line needs a unique `id`, a supported `workload`, and a `prompt`. Optional keys are `context`, `schema`, and `source`. With `--workload all`, only workloads present in the file run.
+
+```json
+{"id":"example-1","workload":"pattern","prompt":"Repeat the digit 7 separated by single spaces. Output only the pattern."}
+```
+
+## Command reference
+
+Run `speedbench run --help` for all choices. Flags can be combined unless they select conflicting data sources.
+
+| Run option | Default | Effect |
+| --- | --- | --- |
+| `server` or `--url` | Prompt on new tests | Bare server IP, host and port, server root, `/v1` base, or full `/v1/chat/completions` endpoint. |
+| `--model` | Auto-discover | Use a specific model ID and skip the model list request. |
+| `--engine` | `auto` | Select `vllm`, `sglang`, or `llama.cpp` explicitly when detection is unavailable. |
+| `--workload` | `prose` | One workload from the data section or `all`. |
+| `--input-tokens` | `1024` | Target prompt size. The benchmark preserves complete instructions and problems. |
+| `--max-output-tokens` | `128` | Maximum tokens per response, including reasoning tokens the server counts. |
+| `--requests` | `3` | Number of measured requests per workload. |
+| `--warmup` | `1` | Warmup requests per workload. Set to `0` to skip. |
+| `--concurrency` | `1` | Maximum simultaneous measured requests. Choose at least as many requests as concurrent streams. |
+| `--temperature` | `0` | Sampling temperature from 0 to 2. |
+| `--seed` | `42` | Controls local sample selection and tie-breaking. |
+| `--cache-mode` | `auto` | Request prompt-cache isolation on recognized engines. Use `server` to benchmark the server's normal cache behavior. |
+| `--metrics-url` | Inferred | Override the server metrics route. Set to `off` to skip metric reads. |
+| `--timeout` | `120` | Request timeout in seconds. |
+| `--dataset` | `auto` | Choose `auto`, `nvidia`, or `demo`. |
+| `--prompt-file` | Unset | User JSONL, mutually exclusive with `--dataset`. |
+| `--tokenizer` | Unset | Local `tokenizer.json` for sizing and token-count fallback. Requires the tokenizer extra. |
+| `--label` | Unset | Public display label for the run. |
+| `--out` | New directory under `runs/` | Choose an unused output directory. |
+| `--format` | `console` | Print compact summaries or a `markdown` table. Also available on `report` and `compare`. |
+
+## Reading a report
+
+Use `speedbench` or `speedbench report` to browse local results. For a specific run, pass its directory or `report.json` to `speedbench report`. Redirecting output prints a static summary. Set `NO_COLOR` to disable terminal colors.
+
+- **Decode** is the estimated generation rate from the first generated stream event to the last. The numerator excludes tokens delivered in the first event. When the server omits that event's count, SpeedBench uses the local tokenizer or assumes one token and marks the rate with `~` in the terminal. One event alone yields `N/A`. **TPOT** reports the corresponding milliseconds per generated token.
+- **TTFT** measures request start to the first non-empty generated event, including streamed reasoning. **TTFO** records the first visible answer when one arrives. **E2E** ends at the last generated event. Empty events and the usage trailer do not extend E2E.
+- **Prefill** reports server-side input processing time and the rate for newly computed input tokens, when available. [vLLM](https://docs.vllm.ai/en/latest/usage/metrics/) provides timing and computed-token histogram deltas. [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) can supply per-request timings. [SGLang](https://github.com/ai-dynamo/aiperf/blob/main/docs/server-metrics/server-metrics-reference.md#sglang) can supply the average prefill-forward time for unchunked requests. Unavailable measurements appear as `N/A`. Use an idle endpoint for histogram measurements. SpeedBench checks that the timing sample count matches completed requests.
+- **Prefix reuse** can significantly lower the work done during prefill. With `--cache-mode auto`, recognized vLLM and SGLang endpoints receive a distinct `cache_salt` for each request. Explicit llama.cpp mode sends `cache_prompt: false`. Unrecognized endpoints use server defaults. A server may ignore or reject an extension. Check the computed-token count, or use `--cache-mode server` to retain server behavior.
+- **Total** divides all successfully generated tokens by the wall time of the measured workload. Warmups and metrics requests are excluded. Network errors and interrupted streams are recorded separately. JSON parsing, optional schema checks, and pattern matching are diagnostics in the saved results. They do not change speed or request success.
+
+Input length is a target. The selector uses a local tokenizer when supplied, otherwise a byte-and-word estimate. It keeps questions intact and fits separate reference text to the target. Short problems and chat templates can yield different input counts. Actual counts come from the server's usage data when available. If that is missing, a supplied tokenizer can estimate counts from the prompt and streamed text. Prompt selection can repeat once the distinct sample pool is exhausted.
+
+Per-request summaries use the mean and sample standard deviation. Server histogram averages and aggregate throughput have no per-request deviation. Inspect `report.json` for settings and metric sources, `requests.jsonl` for individual samples, and `summary.csv` or `summary.md` for exports. A failed measured request returns a nonzero exit status.
+
+## Sharing and development
+
+The default data cache, run directories, environment files, and virtual environments are ignored by Git. New reports omit the endpoint URL, API key, prompt text, and generated text. Model names, custom labels, sample IDs, and run times may identify your test. Review those fields before sharing. Older reports may contain the endpoint address.
+
+Run the local test suite from the project directory.
+
+```console
+python -m unittest discover -s tests -v
+```

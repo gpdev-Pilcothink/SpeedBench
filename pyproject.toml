@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "speedbench-endpoint"
+version = "0.1.0"
+description = "Streaming LLM endpoint benchmarks for vLLM, SGLang and llama.cpp"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+validation = ["jsonschema>=4.18,<5"]
+tokenizer = ["tokenizers>=0.20,<1"]
+
+[project.scripts]
+speedbench = "speedbench.cli:main"
+
+[tool.setuptools]
+packages = ["speedbench"]
