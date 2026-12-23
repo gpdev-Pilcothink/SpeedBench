@@ -6,17 +6,26 @@ import argparse
 import hashlib
 import math
 import os
+import secrets
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from . import __version__, control, storage_root
 from .api import Endpoint, EndpointError, api_path, discover_model, server_url
-from .benchmark import execute_group
-from .console import browse, console_report, history, interactive, metric_text, terminal_width
-from .data import prepare_pack
-from .report import condition, display_name, load_run, markdown, write_run
-from .workloads import PACK_PATH, WORKLOADS, TokenCounter, demo_samples, read_samples, select_samples
+from .benchmark import (CALIBRATED_PREFILL, RAW_PREFILL, StandardSizer, execute_group,
+                        generation_warmups, load_warmup_size, requests_per_workload, skipped_group, warmup_prompts)
+from .checks import prepare_checks, run_checks
+from .console import Screen, browse, console_report, history, interactive, metric_text, terminal, terminal_width
+from .corpus import (HARD_TEMPLATE_RESERVE, MAX_CONTEXT, SAMPLING_VERSION, InsufficientData, capacity,
+                     collect_sources, mixed_pool)
+from .data import HARD_GROUPS
+from .ring import HardRing, StandardRing
+from .png import export_png, require_pillow
+from .report import condition, display_name, group_concurrency, load_run, markdown, write_run
+from .workloads import (PROMPT_VERSION, STANDARD_INPUT, STANDARD_OUTPUT, WORKLOADS,
+                        TokenCounter, demo_samples, hard_samples, read_samples, select_samples)
 
 
 def nonnegative(value):
@@ -31,6 +40,20 @@ def positive(value):
     if not count:
         raise argparse.ArgumentTypeError("must be greater than zero")
     return count
+
+
+def concurrency_value(values):
+    if len(set(values)) != len(values):
+        raise ValueError("Use each concurrency level only once.")
+    return values[0] if len(values) == 1 else values
+
+
+class ConcurrencyLevels(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        try:
+            setattr(namespace, self.dest, concurrency_value(values))
+        except ValueError as exc:
+            raise argparse.ArgumentError(self, str(exc)) from exc
 
 
 def timeout_value(value):
@@ -51,32 +74,39 @@ def temperature_value(value):
 
 def parser():
     cli = argparse.ArgumentParser(prog="speedbench", description="Open saved results in the terminal or run a new LLM benchmark.")
+    cli.add_argument("--version", action="version", version="SpeedBench " + __version__)
     commands = cli.add_subparsers(dest="command")
     run = commands.add_parser("run", help="benchmark any OpenAI-compatible streaming Chat Completions endpoint",
                               formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     run.add_argument("server", nargs="?", help="server IP (default port 8000), host:port or full URL")
     run.add_argument("--url", help="server IP or URL, prompted when omitted")
     run.add_argument("--model", help="model ID (omit to discover via GET /v1/models)")
-    run.add_argument("--label", help="display label, for example vllm-fp16 or sglang-fp8")
-    run.add_argument("--workload", choices=(*WORKLOADS, "all"), default="prose", help="workload to measure")
-    run.add_argument("--input-tokens", type=positive, default=1024, help="target prompt size for built-in samples")
-    run.add_argument("--max-output-tokens", type=positive, default=128, help="output token cap")
-    run.add_argument("--exact-tg", action="store_true",
-                     help="request a fixed output length with min_tokens and ignore_eos")
-    run.add_argument("--requests", type=positive, default=3, help="measured requests per workload")
-    run.add_argument("--concurrency", type=positive, default=1, help="maximum in-flight measured requests")
-    run.add_argument("--warmup", type=nonnegative, default=1, help="unmeasured requests per workload")
-    run.add_argument("--seed", type=int, default=42, help="prompt selection seed")
-    run.add_argument("--temperature", type=temperature_value, default=0.0,
-                     help="sampling temperature, or 'server' to use the server default")
-    run.add_argument("--timeout", type=timeout_value, default=120.0, help="request timeout in seconds")
-    run.add_argument("--engine", choices=("auto", "openai", "vllm", "sglang", "llama.cpp"), default="auto",
-                     help="stream token and cache options (openai uses only standard options)")
-    run.add_argument("--cache-mode", choices=("auto", "server"), default="auto",
-                     help="isolate prompt caches on recognized engines or keep server behavior")
-    run.add_argument("--metrics-url", choices=("off",), help=argparse.SUPPRESS)
+    run.add_argument("--label", help="display label for this run")
+    run.add_argument("--hard", action="store_true", help="mix all sources into one length-controlled workload")
+    run.add_argument("--workload", choices=(*WORKLOADS, "all"), help="standard workload (prose if omitted)")
+    run.add_argument("--input-tokens", type=positive, default=STANDARD_INPUT,
+                     help="server input in Standard, local target in Hard (1M total including output and 1,024 reserved in Hard)")
+    run.add_argument("--max-output-tokens", type=positive, default=STANDARD_OUTPUT,
+                     help="output token cap (adjustable with --hard)")
+    run.add_argument("--requests", type=positive, default=3, metavar="ROUNDS",
+                     help="measurement rounds per workload, each sending --concurrency requests")
+    run.add_argument("--concurrency", type=positive, default=1, nargs="+", action=ConcurrencyLevels,
+                     metavar="C", help="requests per round, or multiple levels tested in order (e.g. 1 2 4)")
+    run.add_argument("--warmup", type=nonnegative, default=3,
+                     help="short calibration probes per workload before one full load round (0 disables both)")
+    run.add_argument("--no-load-warmup", action="store_true",
+                     help="skip the full load round while keeping the short calibration probes")
+    run.add_argument("--skip-checks", action="store_true",
+                     help="skip the 12 fixed answer checks and their report section")
+    run.add_argument("--seed", type=int, default=argparse.SUPPRESS,
+                     help="replay measured inputs only (reusing inputs can hit the server's prefix cache)")
+    run.add_argument("--temperature", type=temperature_value, default="server",
+                     help="override the server temperature with a value from 0 to 2, or omit to leave it unset")
+    run.add_argument("--timeout", type=timeout_value, default=3600,
+                     help="network idle timeout in seconds, with no total generation time limit")
     inputs = run.add_mutually_exclusive_group()
-    inputs.add_argument("--dataset", choices=("auto", "nvidia", "demo"), default="auto", help="built-in dataset source")
+    inputs.add_argument("--dataset", choices=("auto", "nvidia", "demo"), default="auto",
+                        help="auto/nvidia reuse cached public sources, demo uses built-in speed prompts")
     inputs.add_argument("--prompt-file", type=Path, help="custom JSONL workload samples")
     run.add_argument("--tokenizer", type=Path, help="local tokenizer.json for sizing and retokenization")
     run.add_argument("--out", type=Path, help="new directory for this run")
@@ -84,47 +114,49 @@ def parser():
     compare.add_argument("reports", type=Path, nargs="+", help="run directories or report.json files")
     report = commands.add_parser("report", help="render a saved run without sending inference requests")
     report.add_argument("report", nargs="?", type=Path, help="run directory or report.json (default: most recent)")
+    report.add_argument("--all", action="store_true", help="export every run in the history with --png")
     for command in (run, report):
+        command.add_argument("--png", action="store_true", help="save a shareable summary.png in the run directory")
         # Accept the old switch in existing commands. All viewing is now in the terminal.
         command.add_argument("--open", action="store_true", help=argparse.SUPPRESS)
     for command in (run, report, compare):
         command.add_argument("--format", choices=("console", "markdown"), default="console", help="terminal output")
-    data = commands.add_parser("prepare-data", help="prepare a small NVIDIA-based workload pack")
-    data.add_argument("--out", type=Path, default=PACK_PATH, help="output JSONL file")
+    data = commands.add_parser("prepare-data", help="cache public sources and check their sizes without contacting the inference server")
+    data.add_argument("--workload", choices=(*WORKLOADS, "all"), default="all")
+    data.add_argument("--input-tokens", type=positive, default=STANDARD_INPUT)
+    data.add_argument("--hard", action="store_true", help="check the 12-group mixture")
+    data.add_argument("--skip-checks", action="store_true", help="do not prepare the 12 fixed questions")
+    data.add_argument("--seed", type=int, help="seed the initial source window and input sampling")
+    data.add_argument("--tokenizer", type=Path, help="local tokenizer.json for counting")
+    data.add_argument("--max-output-tokens", type=positive, default=STANDARD_OUTPUT)
+    for command in (run, data):
+        command.add_argument("--lowram", action="store_true",
+                             help="prepare uncached data serially with three smaller ranges and smaller buffers")
     return cli
 
 
 def get_samples(args):
     if args.prompt_file is not None:
-        return read_samples(args.prompt_file), "custom:" + hashlib.sha256(args.prompt_file.read_bytes()).hexdigest()
+        samples = read_samples(args.prompt_file)
+        if not args.hard and any(s.workload == "hard" for s in samples):
+            raise ValueError("This prompt file contains Hard samples. Use --hard.")
+        return samples, "custom:" + hashlib.sha256(args.prompt_file.read_bytes()).hexdigest()
     if args.dataset != "demo":
-        if not PACK_PATH.is_file():
-            print("Downloading the NVIDIA workload pack for the first run...", file=sys.stderr)
-            try:
-                prepare_pack(PACK_PATH)
-            except (OSError, ValueError, KeyError, TypeError) as exc:
-                raise ValueError(f"Could not prepare NVIDIA data: {exc}. Retry or use --dataset demo offline.") from exc
-        samples = read_samples(PACK_PATH)
-        dataset = "nvidia:" + hashlib.sha256(PACK_PATH.read_bytes()).hexdigest()
-        requested = WORKLOADS if args.workload == "all" else (args.workload,)
-        available = {sample.workload for sample in samples}
-        missing = [name for name in requested if name not in available]
-        if missing:
-            message = f"NVIDIA pack lacks {', '.join(missing)}. Run speedbench prepare-data to refresh it."
-            if args.dataset == "nvidia":
-                raise ValueError(message)
-            print(f"{message} Using offline demo samples for the missing workloads.", file=sys.stderr)
-            samples.extend(sample for sample in demo_samples() if sample.workload in missing)
-            dataset += "+offline-demo-v1:" + ",".join(missing)
-        return samples, dataset
+        raise ValueError("Use the public source sampler for public datasets.")
     return demo_samples(), "speedbench:offline-demo-v1"
 
 
 def print_report(runs, output_format="console"):
     if output_format == "markdown":
-        table = markdown(runs)
+        _print_text(markdown(runs))
+    elif sys.stdout.isatty() and "NO_COLOR" not in os.environ and any(run.get("checks") for run in runs):
+        with terminal(alternate=False) as color:
+            _print_text(console_report(runs, terminal_width(), color=color))
     else:
-        table = console_report(runs, terminal_width())
+        _print_text(console_report(runs, terminal_width()))
+
+
+def _print_text(table):
     # Redirected Windows consoles can use CP949 even when report files are UTF-8.
     encoding = sys.stdout.encoding or "utf-8"
     if encoding.lower() in {"cp949", "euc_kr"}:
@@ -135,7 +167,7 @@ def print_report(runs, output_format="console"):
         table = table.translate(str.maketrans({"≈": "~", "±": "+/-", "—": "-", "─": "-",
                                             "█": "#", "░": ".", "·": "/"}))
         table = table.encode(encoding, errors="backslashreplace").decode(encoding)
-    print(table, end="")
+    print(table, end="" if table.endswith("\n") else "\n")
 
 
 def get_address(args):
@@ -159,7 +191,7 @@ def get_address(args):
 
 
 def choose_workload():
-    print("\n  [Enter] All workloads")
+    print("\n  [Enter] All standard workloads    [H] Hard mixed input")
     for i in range(0, len(WORKLOADS), 2):
         print("  " + "".join(f"[{j+1}] {WORKLOADS[j]:<14}" for j in range(i, min(i+2, len(WORKLOADS)))))
     while True:
@@ -168,6 +200,8 @@ def choose_workload():
             return "all"
         if choice == "q":
             return None
+        if choice == "h":
+            return "hard"
         if choice in WORKLOADS:
             return choice
         if choice in {str(i+1) for i in range(len(WORKLOADS))}:
@@ -175,15 +209,105 @@ def choose_workload():
         print("Select a workload number or press Enter for all.")
 
 
-def detect_engine(args, endpoint):
-    if args.engine != "auto":
-        return args.engine
-    if endpoint.model_owner in {"vllm", "sglang", "llama.cpp"}:
-        return endpoint.model_owner
-    return "openai"
+def choose_length(title, default):
+    while True:
+        value = input(f"{title} [{default}] > ").strip()
+        if not value:
+            return default
+        try:
+            return positive(value)
+        except (ValueError, argparse.ArgumentTypeError):
+            print("Enter a positive whole number.")
+
+
+def choose_concurrency():
+    while True:
+        value = input("Concurrency [1]  Enter one or more levels, e.g. 1 2 4 (Q to cancel) > ").strip()
+        if value.lower() == "q":
+            return None
+        try:
+            return concurrency_value([positive(v) for v in (value or "1").split()])
+        except (ValueError, argparse.ArgumentTypeError):
+            print("Enter distinct positive whole numbers separated by spaces.")
+
+
+def check_context(input_tokens, max_output_tokens, *, hard=False):
+    if input_tokens < 1 or max_output_tokens < 1:
+        raise ValueError("Input and max output must both be positive.")
+    reserve = HARD_TEMPLATE_RESERVE if hard else 0
+    total = input_tokens + max_output_tokens + reserve
+    if total > MAX_CONTEXT:
+        limit = MAX_CONTEXT - max_output_tokens - reserve
+        overhead = f" + template reserve {reserve:,}" if reserve else ""
+        hint = (f"With {max_output_tokens:,} max output, use at most {limit:,} input."
+                if limit > 0 else f"Allow at least one input token. Use at most {MAX_CONTEXT - reserve - 1:,} max output.")
+        raise ValueError(f"Input {input_tokens:,} + max output {max_output_tokens:,}{overhead} = {total:,} tokens. "
+                         f"Limit {MAX_CONTEXT:,} (1M), exceeded by {total - MAX_CONTEXT:,}. {hint}")
+
+
+def sampling_plan(args):
+    context = args.input_tokens + args.max_output_tokens
+    return {"method": SAMPLING_VERSION, "context": context, "target_tokens": capacity(context),
+            "download_bytes": 0, "source_bytes": 0, "sources": {}}
+
+
+def public_sources(args, counter, seed, *, workload=None, plan=None):
+    """Prepare only the current Standard workload, or a single shared Hard mixture."""
+    def notify(message):
+        print(message, file=sys.stderr, flush=True)
+
+    if plan is None:
+        plan = sampling_plan(args)
+    name = workload or args.workload or "prose"
+    if name == "all" and not args.hard:
+        raise ValueError("Select one Standard workload at a time for source preparation.")
+    names = HARD_GROUPS if args.hard else (name,)
+    sources = collect_sources(names, counter, seed, notify=notify, lowram=args.lowram)
+    info = {k: source.inventory() for k, source in sources.items()}
+    plan["sources"].update(info)
+    plan["download_bytes"] += sum(item["download_bytes"] for item in info.values())
+    plan["source_bytes"] += sum(item["bytes"] for item in info.values())
+    tokens = plan["target_tokens"]
+    mode = "local tokenizer" if counter.tokenizer is not None else "estimate"
+    notify(f"Sampling · {'hard' if args.hard else name}   target {tokens:,} tokens ({mode})")
+    if args.hard:
+        try:
+            mixed, details = mixed_pool(sources, plan["context"], seed, counter)
+        finally:
+            for source in sources.values():
+                source.close()
+        plan["mixture"] = details
+        if details["repeated_records"]:
+            notify(f"  Hard · {details['repeated_records']:,} circular record reuses after exhausting all groups")
+        notify("Hard draws · " + "  ".join(f"{k} {v}" for k, v in details["draws"].items()))
+        return {"hard": mixed}, plan
+    if 0 < sources[name].tokens < tokens:
+        notify(f"  {name} · reusing the same source circularly to reach {tokens:,} tokens")
+    return sources, plan
+
+
+def workload_types(args):
+    if args.hard:
+        return ("hard",)
+    return WORKLOADS if args.workload == "all" else (args.workload or "prose",)
+
+
+def open_ring(args, workload, counter, seed, plan, prefixes, labels):
+    sources, _ = public_sources(args, counter, seed, workload=workload, plan=plan)
+    pack = sources[workload]
+    if args.hard:
+        return HardRing(pack, counter)
+    return StandardRing(pack, workload, seed, context=plan["context"], prefixes=prefixes, labels=labels)
 
 
 def run_benchmark(args, *, from_menu=False):
+    check_context(args.input_tokens, args.max_output_tokens, hard=args.hard)
+    if not args.hard and args.max_output_tokens != STANDARD_OUTPUT:
+        raise ValueError("Standard uses 128 max output tokens. Add --hard to change the output limit.")
+    if args.hard and args.workload not in (None, "all"):
+        raise ValueError("--hard mixes all workloads. Omit --workload or use --workload all.")
+    if args.png:
+        require_pillow()
     args.url = get_address(args)
     if not args.url:
         return None
@@ -191,70 +315,242 @@ def run_benchmark(args, *, from_menu=False):
         args.workload = choose_workload()
         if not args.workload:
             return None
+        if args.workload == "hard":
+            args.hard = True
+        while True:
+            args.input_tokens = choose_length("Input tokens", STANDARD_INPUT)
+            if args.hard:
+                args.max_output_tokens = choose_length("Max output tokens", STANDARD_OUTPUT)
+            try:
+                check_context(args.input_tokens, args.max_output_tokens, hard=args.hard)
+                break
+            except ValueError as exc:
+                print(exc, file=sys.stderr)
+        args.concurrency = choose_concurrency()
+        if args.concurrency is None:
+            return None
+        while True:
+            choice = input("Check 12 fixed answers before timing? [Y/n, Q to cancel] > ").strip().lower()
+            if choice == "q":
+                return None
+            if choice in ("", "y", "yes", "n", "no"):
+                args.skip_checks = choice in ("n", "no")
+                break
+    levels = args.concurrency if isinstance(args.concurrency, list) else [args.concurrency]
+    args.workload = args.workload or "prose"
     date = datetime.now(timezone.utc)
-    output = args.out or Path("runs") / f"{date.strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:8]}"
+    output = args.out or storage_root() / "runs" / f"{date.strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:8]}"
     if output.exists():
         raise ValueError(f"Output directory already exists: {output}")
     counter = TokenCounter(args.tokenizer)
+    seed = args.seed if hasattr(args, "seed") else secrets.randbits(32)
     key = os.environ.get("SPEEDBENCH_API_KEY")
     rows, results = [], []
-    with Endpoint(args.url, args.timeout, key) as endpoint:
-        api = api_path(endpoint.path)
-        model = args.model
-        if model is None:
-            model, count = discover_model(endpoint, api)
-            hint = f" ({count} models listed; using the first)" if count > 1 else ""
-            print(f"Discovered model: {display_name(model) or 'Model'}{hint}", file=sys.stderr)
-        elif not model.strip():
-            raise ValueError("--model cannot be empty")
-        samples, dataset = get_samples(args)
-        available = {sample.workload for sample in samples}
-        types = [name for name in WORKLOADS if name in available] if args.workload == "all" else (args.workload,)
-        engine = detect_engine(args, endpoint)
-        cache_policy = "server"
-        if args.cache_mode == "auto":
-            cache_policy = {"vllm": "salt", "sglang": "salt", "llama.cpp": "no-cache-prompt"}.get(engine, "server")
-        progress_enabled = sys.stderr.isatty() and args.format == "console"
-        if progress_enabled:
-            print(f"\n  {args.input_tokens:,} input target   {args.max_output_tokens:,} output cap   "
-                  f"{args.warmup} warmup   {args.requests} runs   C{args.concurrency}\n", file=sys.stderr)
-        for index, workload in enumerate(types, 1):
-            warm, measured = select_samples(samples, workload, args.requests, args.warmup,
-                                            args.input_tokens, counter, args.seed)
+    checks = plan = None
+    total_requests = args.requests * sum(levels)
+    load_enabled = args.warmup > 0 and not args.no_load_warmup
+    interrupted = False
+    try:
+        with Endpoint(args.url, args.timeout, key) as endpoint:
+            api = api_path(endpoint.path)
+            model = args.model
+            if model is None:
+                model, count = discover_model(endpoint, api)
+                hint = f" ({count} models listed; using the first)" if count > 1 else ""
+                print(f"Discovered model: {display_name(model) or 'Model'}{hint}", file=sys.stderr)
+            elif not model.strip():
+                raise ValueError("--model cannot be empty")
+            if args.prompt_file is None and args.dataset != "demo":
+                plan = sampling_plan(args)
+                types = workload_types(args)
+            else:
+                samples, dataset = get_samples(args)
+                available = {sample.workload for sample in samples}
+                if args.hard:
+                    types = ("hard",)
+                elif args.workload == "all":
+                    types = [name for name in WORKLOADS if name in available]
+                elif args.workload in available:
+                    types = (args.workload,)
+                else:
+                    raise ValueError(f"No '{args.workload}' samples in the selected dataset")
+            if args.hard and counter.tokenizer is None:
+                print("Hard input length is estimated. Use --tokenizer for exact local counts.", file=sys.stderr)
+            progress_enabled = sys.stderr.isatty() and args.format == "console"
+            # Run the same set once, before speed data preparation and calibration.
+            if not args.skip_checks:
+                checks = run_checks(endpoint, api, model, args.temperature,
+                                    lambda line: print(line, file=sys.stderr, flush=True))
+                if checks.get("interrupted"):
+                    raise KeyboardInterrupt
+                if progress_enabled:
+                    screen = Screen(terminal_width())
+                    print("\n".join(screen.check_lines(checks)), file=sys.stderr, flush=True)
+            if hasattr(args, "seed"):
+                print("Reusing a seed can repeat input prefixes and increase Prefill through server cache reuse.",
+                      file=sys.stderr)
+            def sizing_notice(message):
+                print(("\n" if progress_enabled else "") + message, file=sys.stderr)
 
-            def progress(phase, done, total):
-                filled = int(16 * done / total)
-                bar = "=" * filled + "." * (16 - filled)
-                line = f"  {index}/{len(types)}  {workload.upper():<11}  {phase:<7}  [{bar}]  {done}/{total}"
-                print("\r" + line[:terminal_width()], end="", flush=True, file=sys.stderr)
-
-            trial_rows, result = execute_group(endpoint, api, model,
-                                               warm, measured, counter, args, cache_policy,
-                                               progress if progress_enabled else None, engine=engine)
+            sizer = StandardSizer(endpoint, api, model, counter, args, sizing_notice)
+            prompts = warmup_prompts()
+            group_count = len(types) * len(levels)
+            prefixes, labels = set(), set()
             if progress_enabled:
-                speed = metric_text(result, "decode_tps")
-                rate = f"  {speed} tok/s" if speed != "N/A" else "  Decode N/A"
-                line = f"  {index}/{len(types)}  {workload.upper():<11}  {result['success']}/{len(measured)} completed{rate}"
-                print("\r" + line[:terminal_width()].ljust(min(terminal_width(), 62)), file=sys.stderr)
-            rows.extend(trial_rows)
-            results.append(result)
-            for trial in trial_rows:
-                if trial["error"]:
-                    print(f"{workload} {trial['phase']} #{trial['index']}: {trial['error']}", file=sys.stderr)
+                length = "input target" if args.hard else "required input"
+                level_text = " / ".join(f"C{c}" for c in levels)
+                print(f"\n  {args.input_tokens:,} {length}   {args.max_output_tokens:,} output cap   "
+                      f"{args.warmup} probes   {int(load_enabled)} load warmup per level\n"
+                      f"  {args.requests} rounds at {level_text} = {total_requests} measured requests per workload\n",
+                      file=sys.stderr)
+            index = 0
+            for workload in types:
+                # The ring lives across this workload's concurrency levels only.
+                seen_bodies = set()
+                ring = issue = None
+                try:
+                    if plan is not None:
+                        try:
+                            ring = open_ring(args, workload, counter, seed, plan, prefixes, labels)
+                        except InsufficientData as exc:
+                            issue = str(exc)
+                    for width in levels:
+                        index += 1
+                        config = argparse.Namespace(**{**vars(args), "concurrency": width})
+                        measured_count = requests_per_workload(config)
+                        load_count = load_warmup_size(config)
+                        title = f"{workload.upper()} C{width}"
+                        group_seed = seed if width == levels[0] else f"{seed}:C{width}"
+
+                        def progress(phase, done, total):
+                            if not progress_enabled:
+                                if phase in ("Load warmup", "Rounds") and args.input_tokens > STANDARD_INPUT:
+                                    print(f"{title}  {phase}  {done + 1}/{total}", file=sys.stderr, flush=True)
+                                return
+                            filled = int(16 * done / total)
+                            bar = "=" * filled + "." * (16 - filled)
+                            line = f"  {index}/{group_count}  {title:<15}  {phase:<11}  [{bar}]  {done}/{total}"
+                            print("\r" + line[:terminal_width()], end="", flush=True, file=sys.stderr)
+
+                        warmups = ([], {})
+                        try:
+                            if issue:
+                                raise InsufficientData(issue)
+                            if args.hard:
+                                if ring:
+                                    prepared = ring.prepare(measured_count, load_count, args.input_tokens, group_seed,
+                                                            progress, compact=True)
+                                else:
+                                    prepared = hard_samples(samples, measured_count, args.input_tokens, counter, group_seed,
+                                                            load_warmup=load_count, seen_bodies=seen_bodies)
+                            warmups = generation_warmups(endpoint, api, model, workload, counter, config, progress, prompts=prompts)
+                            if not args.hard:
+                                sizer.begin(warmups[1], measured_count + load_count)
+                                if ring:
+                                    prepared = ring.prepare(measured_count, load_count, args.input_tokens, group_seed,
+                                                            sizer.count, progress, compact=True)
+                                else:
+                                    prepared = select_samples(samples, workload, measured_count, args.input_tokens, counter, group_seed,
+                                                              count=sizer.count, progress=progress, load_warmup=load_count,
+                                                              seen_bodies=seen_bodies)
+                            trial_rows, result = execute_group(endpoint, api, model, prepared, counter, config, warmups, progress)
+                            del prepared
+                        except InsufficientData as exc:
+                            trial_rows = warmups[0]
+                            result = skipped_group(workload, config, str(exc))
+                            print(f"{title} · {exc}", file=sys.stderr)
+                        result["concurrency"] = width
+                        if not args.hard and warmups[1]:
+                            result["input_sizing"] = sizer.report()
+                        if ring:
+                            result["source_pool"] = workload
+                            if not args.hard:
+                                result["windows_drawn"] = ring.draws
+                                result["max_window_tokens"] = ring.max_window_tokens
+                                result["max_repeated_records"] = ring.repeated_records
+                                result["extra_input_laps"] = ring.extra_laps
+                        rows.extend(trial_rows)
+                        results.append(result)
+                        for trial in trial_rows:
+                            trial["concurrency"] = width
+                        if result.get("interrupted"):
+                            raise KeyboardInterrupt
+                        if progress_enabled:
+                            speed = metric_text(result, "decode_tps")
+                            rate = f"  {speed} tok/s" if speed != "N/A" else "  Decode N/A"
+                            line = f"  {index}/{group_count}  {title:<15}  {result['success']}/{measured_count} completed{rate}"
+                            print("\r" + line[:terminal_width()].ljust(min(terminal_width(), 62)), file=sys.stderr)
+                        elif group_count > 1:
+                            print(f"{index}/{group_count}  {title}  {result['success']}/{measured_count} measured",
+                                  file=sys.stderr, flush=True)
+                        for trial in trial_rows:
+                            if trial["error"]:
+                                print(f"{title} {trial['phase']} #{trial['index']}: {trial['error']}", file=sys.stderr)
+                finally:
+                    if ring is not None:
+                        ring.close()
+                        del ring
+    except KeyboardInterrupt:
+        control.cancel()
+        interrupted = True
+        usable_checks = checks and checks["total"] > checks["unavailable"]
+        if not usable_checks and not any(group["success"] for group in results):
+            print("\nInterrupted · no completed results to save.", file=sys.stderr)
+            return None, 130
+        print("\nInterrupted · saving completed results.", file=sys.stderr)
+    if plan is not None:
+        digest = "".join(s["sha256"] for s in plan["sources"].values())
+        dataset = SAMPLING_VERSION + ":" + hashlib.sha256(digest.encode()).hexdigest()
 
     settings = {name: getattr(args, name) for name in (
-        "input_tokens", "max_output_tokens", "requests", "concurrency", "warmup", "seed", "temperature", "timeout",
+        "input_tokens", "max_output_tokens", "requests", "concurrency", "warmup", "temperature", "timeout",
     )}
-    settings.update(engine=engine, cache_policy=cache_policy, exact_tg=args.exact_tg)
+    settings["seed"] = seed
+    settings["requests_per_workload"] = total_requests
+    settings["load_warmup_rounds"] = int(load_enabled)
+    settings["mode"] = "hard" if args.hard else "standard"
+    settings["context_limit"] = MAX_CONTEXT
+    settings["template_reserve"] = HARD_TEMPLATE_RESERVE if args.hard else 0
+    if not args.hard:
+        settings["input_policy"] = PROMPT_VERSION
+    settings["prefill_method"] = CALIBRATED_PREFILL if args.warmup else RAW_PREFILL
     run = {"schema_version": 1, "label": display_name(args.label or ""), "model": display_name(model) or "Model",
            "started_at": date.isoformat(), "dataset": dataset, "prompt_sizing": counter.identity,
            "settings": settings, "groups": results}
+    if interrupted:
+        run.update(interrupted=True, planned_requests=total_requests * len(types))
+    if plan:
+        run["sampling"] = plan
+    if checks is not None:
+        run["checks"] = checks
     write_run(output, run, rows)
+    if args.png:
+        print(f"PNG  {export_png(run, output)}", file=sys.stderr)
+    if interrupted:
+        if args.format == "markdown":
+            print_report([run], args.format)
+        else:
+            screen = Screen(terminal_width())
+            lines = screen.header(run)
+            for group in results:
+                name = f'{group["workload"].upper()} C{group["concurrency"]}'
+                lines.append(f'  {name:<17} {group["success"]} OK   Decode {metric_text(group, "decode_tps")} tok/s')
+            _print_text("\n".join([*lines, *screen.footer(run), screen.rule()]))
+        print(f"Saved  {output}  (partial)", file=sys.stderr)
+        if not args.png:
+            print(f'Save PNG with  speedbench report "{output}" --png', file=sys.stderr)
+        return output / "report.json", 130
     if not interactive() or args.format == "markdown":
         print_report([run], args.format)
-    print(f"Saved  {output}", file=sys.stderr)
+    print(f"Saved  {output}  (seed {seed})", file=sys.stderr)
+    if interactive() and args.format == "console":
+        # The interactive viewer uses the alternate screen. Leave a summary
+        # in the normal terminal buffer so the averages survive Q.
+        screen = Screen(terminal_width())
+        _print_text("\n".join([screen.rule(), *screen.footer(run), screen.rule(), ""]))
     failed = any(row["phase"] == "measure" and row["error"] for row in rows)
-    return output / "report.json", int(failed)
+    incomplete = bool(checks and checks["unavailable"])
+    return output / "report.json", int(failed or incomplete or any(g.get("data_error") for g in results))
 
 
 def view_reports(path=None, output_format="console", status=0):
@@ -275,6 +571,8 @@ def view_reports(path=None, output_format="console", status=0):
             result = run_benchmark(parser().parse_args(["run"]), from_menu=True)
             if result:
                 path, status = result
+                if status == 130:
+                    return status
         except (EndpointError, OSError, ValueError) as exc:
             print(f"SpeedBench: {exc}", file=sys.stderr)
             input("Press Enter to return to your results.")
@@ -287,16 +585,35 @@ def compare_reports(args):
     by_workload = {}
     for run in runs:
         for group in run["groups"]:
-            by_workload.setdefault(group["workload"], set()).add(condition(run, group))
+            key = (group["workload"], group_concurrency(run, group))
+            by_workload.setdefault(key, set()).add(condition(run, group))
     if any(len(keys) > 1 for keys in by_workload.values()):
         print("Some workloads have different settings or prompts. Compare matching condition IDs.", file=sys.stderr)
     print_report(runs, args.format)
     return 0
 
 
+def export_reports(args):
+    if args.all and args.report is not None:
+        raise ValueError("Choose one saved report or --all.")
+    paths = [args.report] if args.report is not None else history()
+    if not paths:
+        raise ValueError("No saved runs to export.")
+    require_pillow()
+    failed = False
+    for path in paths if args.all else paths[:1]:
+        try:
+            print(f"PNG  {export_png(load_run(path), path)}")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            failed = True
+            print(f"Could not export {path}: {exc}", file=sys.stderr)
+    return int(failed)
+
+
+@control.cancellation_scope()
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and argv[0] not in {"run", "report", "compare", "prepare-data", "-h", "--help"}:
+    if argv and argv[0] not in {"run", "report", "compare", "prepare-data", "-h", "--help", "--version"}:
         argv.insert(0, "run")
     args = parser().parse_args(argv)
     try:
@@ -307,16 +624,40 @@ def main(argv=None):
             if result is None:
                 return 0
             path, status = result
+            if status == 130:
+                return status
             if interactive() and args.format == "console":
                 return view_reports(path, status=status)
             return status
         if args.command == "compare":
             return compare_reports(args)
         if args.command == "report":
+            if args.png:
+                return export_reports(args)
+            if args.all:
+                raise ValueError("Use report --all with --png.")
             return view_reports(args.report, args.format)
-        counts = prepare_pack(args.out)
-        print(f"Saved {sum(counts.values())} samples to {args.out.resolve()}")
-        print(", ".join(f"{name}: {count}" for name, count in counts.items()))
+        check_context(args.input_tokens, args.max_output_tokens, hard=args.hard)
+        if args.hard and args.workload != "all":
+            raise ValueError("--hard mixes all workloads. Omit --workload or use --workload all.")
+        if not args.hard and args.max_output_tokens != STANDARD_OUTPUT:
+            raise ValueError("Standard uses 128 max output tokens.")
+        seed = args.seed if args.seed is not None else secrets.randbits(32)
+        counter = TokenCounter(args.tokenizer)
+        if not args.skip_checks:
+            prepare_checks(lambda msg: print(msg, file=sys.stderr, flush=True))
+        plan = sampling_plan(args)
+        short = []
+        for name in workload_types(args):
+            sources, _ = public_sources(args, counter, seed, workload=name, plan=plan)
+            if not sources[name].tokens:
+                short.append(name)
+            sources[name].close()
+            del sources
+        if short:
+            raise InsufficientData("Insufficient Data · " + ", ".join(short))
+        print(f"Seed {seed} · source cache ready · {plan['download_bytes'] / 1e6:.2f} MB of speed data downloaded. "
+              "No experiment samples saved.")
         return 0
     except (EndpointError, OSError, ValueError) as exc:
         print(f"speedbench: error: {exc}", file=sys.stderr)

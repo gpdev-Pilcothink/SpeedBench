@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="560" viewBox="0 0 1440 560" role="img" aria-labelledby="title desc">
+<title id="title">Hard 모드의 데이터 추출</title>
+<desc id="desc">그룹을 고르고 미사용 항목을 뽑아 만든 원형 데이터풀을 요청마다 다른 위치에서 읽는다.</desc>
+<defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#162237"/></marker><style>.sans{font-family:Arial,"Malgun Gothic","Noto Sans KR","Apple SD Gothic Neo",sans-serif}.serif{font-family:Georgia,serif}</style></defs>
+<rect x="0" y="0" width="1440" height="560" fill="white" stroke="none" stroke-width="1.5"/>
+<path d="M32 24H1408 M32 536H1408" fill="none" stroke="#162237" stroke-width="2.5"/>
+<path d="M437 50V515 M921 50V515" fill="none" stroke="#bdc7d6" stroke-width="1.5"/>
+<text x="43" y="77" text-anchor="start" fill="#334ec1" font-size="26" font-weight="600" class="serif">(a)</text>
+<text x="88" y="77" text-anchor="start" fill="#162237" font-size="28" font-weight="700" class="sans">원본 구간</text>
+<text x="473" y="77" text-anchor="start" fill="#334ec1" font-size="26" font-weight="600" class="serif">(b)</text>
+<text x="518" y="77" text-anchor="start" fill="#162237" font-size="28" font-weight="700" class="sans">두 단계 추출</text>
+<text x="960" y="77" text-anchor="start" fill="#334ec1" font-size="26" font-weight="600" class="serif">(c)</text>
+<text x="1005" y="77" text-anchor="start" fill="#162237" font-size="28" font-weight="700" class="sans">원형 읽기</text>
+<text x="43" y="118" text-anchor="start" fill="#47556D" font-size="21" font-weight="500" class="sans">무작위 시작 위치</text>
+<rect x="44" y="146" width="18" height="40" fill="#f2f5f8" stroke="#bdc7d6" stroke-width="1"/>
+<rect x="65" y="146" width="18" height="40" fill="#f2f5f8" stroke="#bdc7d6" stroke-width="1"/>
+<rect x="86" y="146" width="18" height="40" fill="#f2f5f8" stroke="#bdc7d6" stroke-width="1"/>
+<rect x="107" y="146" width="18" height="40" fill="#f2f5f8" stroke="#bdc7d6" stroke-width="1"/>
+<rect x="128" y="146" width="18" height="40" fill="#f2f5f8" stroke="#bdc7d6" stroke-width="1"/>
+<rect x="149" y="146" width="18" height="40" fill="#f2f5f8" stroke="#bdc7d6" stroke-width="1"/>
+<rect x="170" y="146" width="18" height="40" fill="#334ec1" stroke="#334ec1" stroke-width="1"/>
+<rect x="191" y="146" width="18" height="40" fill="#334ec1" stroke="#334ec1" stroke-width="1"/>
+<rect x="212" y="146" width="18" height="40" fill="#334ec1" stroke="#334ec1" stroke-width="1"/>
+<rect x="233" y="146" width="18" height="40" fill="#334ec1" stroke="#334ec1" stroke-width="1"/>
+<rect x="254" y="146" width="18" height="40" fill="#334ec1" stroke="#334ec1" stroke-width="1"/>
+<rect x="275" y="146" width="18" height="40" fill="#334ec1" stroke="#334ec1" stroke-width="1"/>
+<rect x="296" y="146" width="18" height="40" fill="#f2f5f8" stroke="#bdc7d6" stroke-width="1"/>
+<rect x="317" y="146" width="18" height="40" fill="#f2f5f8" stroke="#bdc7d6" stroke-width="1"/>
+<rect x="338" y="146" width="18" height="40" fill="#f2f5f8" stroke="#bdc7d6" stroke-width="1"/>
+<rect x="359" y="146" width="18" height="40" fill="#f2f5f8" stroke="#bdc7d6" stroke-width="1"/>
+<rect x="380" y="146" width="18" height="40" fill="#f2f5f8" stroke="#bdc7d6" stroke-width="1"/>
+<path d="M170 134V191 M293 134V191" fill="none" stroke="#334ec1" stroke-width="1.5" stroke-dasharray="4 4"/>
+<path d="M171 198V205H292V198" fill="none" stroke="#334ec1" stroke-width="1.5"/>
+<text x="231" y="233" text-anchor="middle" fill="#334ec1" font-size="19" font-weight="600" class="sans">용량 제한 적용</text>
+<text x="43" y="287" text-anchor="start" fill="#162237" font-size="23" font-weight="700" class="sans">8개 작업 분야</text>
+<text x="43" y="321" text-anchor="start" fill="#47556D" font-size="20" font-weight="400" class="sans">8개 분야 합계 최대 약 1.06 GB</text>
+<text x="43" y="354" text-anchor="start" fill="#47556D" font-size="19" font-weight="400" class="sans">문학 원문 약 5.02 MB</text>
+<path d="M43 380H396" fill="none" stroke="#bdc7d6" stroke-width="1.5"/>
+<text x="43" y="422" text-anchor="start" fill="#162237" font-size="23" font-weight="700" class="sans">4개 언어</text>
+<text x="43" y="459" text-anchor="start" fill="#334ec1" font-size="22" font-weight="650" class="sans">EN    KO    ZH    JA</text>
+<text x="43" y="493" text-anchor="start" fill="#47556D" font-size="20" font-weight="400" class="sans">언어당 5 MB</text>
+<text x="473" y="118" text-anchor="start" fill="#47556D" font-size="21" font-weight="600" class="sans">1   그룹 선택</text>
+<rect x="473" y="144" width="98" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="522" y="175" text-anchor="middle" fill="#162237" font-size="19" font-weight="600" class="sans">Prose</text>
+<rect x="574" y="144" width="98" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="623" y="175" text-anchor="middle" fill="#162237" font-size="19" font-weight="600" class="sans">Code</text>
+<rect x="675" y="144" width="98" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="724" y="175" text-anchor="middle" fill="#162237" font-size="19" font-weight="600" class="sans">JSON</text>
+<rect x="776" y="144" width="98" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="825" y="175" text-anchor="middle" fill="#162237" font-size="19" font-weight="600" class="sans">Random</text>
+<rect x="473" y="195" width="98" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="522" y="226" text-anchor="middle" fill="#162237" font-size="19" font-weight="600" class="sans">Lit.</text>
+<rect x="574" y="195" width="98" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="623" y="226" text-anchor="middle" fill="#162237" font-size="19" font-weight="600" class="sans">Pattern</text>
+<rect x="675" y="195" width="98" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="724" y="226" text-anchor="middle" fill="#162237" font-size="19" font-weight="600" class="sans">Math</text>
+<rect x="776" y="195" width="98" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="825" y="226" text-anchor="middle" fill="#162237" font-size="19" font-weight="600" class="sans">Logic</text>
+<rect x="473" y="246" width="98" height="48" fill="#e9edff" stroke="white" stroke-width="0"/>
+<text x="522" y="277" text-anchor="middle" fill="#162237" font-size="19" font-weight="600" class="sans">EN</text>
+<rect x="574" y="246" width="98" height="48" fill="#334ec1" stroke="#334ec1" stroke-width="0"/>
+<text x="623" y="277" text-anchor="middle" fill="white" font-size="19" font-weight="600" class="sans">KO</text>
+<rect x="675" y="246" width="98" height="48" fill="#e9edff" stroke="white" stroke-width="0"/>
+<text x="724" y="277" text-anchor="middle" fill="#162237" font-size="19" font-weight="600" class="sans">ZH</text>
+<rect x="776" y="246" width="98" height="48" fill="#e9edff" stroke="white" stroke-width="0"/>
+<text x="825" y="277" text-anchor="middle" fill="#162237" font-size="19" font-weight="600" class="sans">JA</text>
+<text x="473" y="326" text-anchor="start" fill="#334ec1" font-size="21" font-weight="600" class="sans">처음에는 각 그룹이 1/12</text>
+<text x="473" y="379" text-anchor="start" fill="#47556D" font-size="21" font-weight="600" class="sans">2   그룹 안에서 항목 선택</text>
+<rect x="473" y="403" width="56" height="44" fill="white" stroke="#8c9bb2" stroke-width="1.5"/>
+<rect x="535" y="403" width="95" height="44" fill="white" stroke="#8c9bb2" stroke-width="1.5"/>
+<rect x="636" y="403" width="68" height="44" fill="#334ec1" stroke="#334ec1" stroke-width="1.5"/>
+<text x="670" y="432" text-anchor="middle" fill="white" font-size="23" font-weight="600" class="serif">i</text>
+<rect x="710" y="403" width="119" height="44" fill="white" stroke="#8c9bb2" stroke-width="1.5"/>
+<rect x="835" y="403" width="40" height="44" fill="white" stroke="#8c9bb2" stroke-width="1.5"/>
+<text x="473" y="491" text-anchor="start" fill="#162237" font-size="21" font-weight="500" class="sans">남은 n개 중 각 항목의 확률은 1/n</text>
+<path d="M413 168H460" fill="none" stroke="#162237" stroke-width="1.8" marker-end="url(#arr)"/>
+<path d="M899 168H945" fill="none" stroke="#162237" stroke-width="1.8" marker-end="url(#arr)"/>
+<text x="960" y="118" text-anchor="start" fill="#47556D" font-size="21" font-weight="500" class="sans">공통 임시 파일</text>
+<rect x="961" y="147" width="31" height="40" fill="#e9edff" stroke="#8d9cc0" stroke-width="1.2"/>
+<text x="976.5" y="173" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">1</text>
+<rect x="995" y="147" width="31" height="40" fill="#e9edff" stroke="#8d9cc0" stroke-width="1.2"/>
+<text x="1010.5" y="173" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">2</text>
+<rect x="1029" y="147" width="31" height="40" fill="#e9edff" stroke="#8d9cc0" stroke-width="1.2"/>
+<text x="1044.5" y="173" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">3</text>
+<rect x="1063" y="147" width="31" height="40" fill="#e9edff" stroke="#8d9cc0" stroke-width="1.2"/>
+<text x="1078.5" y="173" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">4</text>
+<rect x="1097" y="147" width="31" height="40" fill="#e9edff" stroke="#8d9cc0" stroke-width="1.2"/>
+<text x="1112.5" y="173" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">5</text>
+<rect x="1131" y="147" width="31" height="40" fill="#e9edff" stroke="#8d9cc0" stroke-width="1.2"/>
+<text x="1146.5" y="173" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">6</text>
+<rect x="1165" y="147" width="31" height="40" fill="#e9edff" stroke="#8d9cc0" stroke-width="1.2"/>
+<text x="1180.5" y="173" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">7</text>
+<rect x="1199" y="147" width="31" height="40" fill="#e9edff" stroke="#8d9cc0" stroke-width="1.2"/>
+<text x="1214.5" y="173" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">8</text>
+<rect x="1233" y="147" width="31" height="40" fill="#e9edff" stroke="#8d9cc0" stroke-width="1.2"/>
+<text x="1248.5" y="173" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">9</text>
+<rect x="1267" y="147" width="31" height="40" fill="#e9edff" stroke="#8d9cc0" stroke-width="1.2"/>
+<text x="1282.5" y="173" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">10</text>
+<rect x="1301" y="147" width="31" height="40" fill="#e9edff" stroke="#8d9cc0" stroke-width="1.2"/>
+<text x="1316.5" y="173" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">11</text>
+<rect x="1335" y="147" width="31" height="40" fill="#e9edff" stroke="#8d9cc0" stroke-width="1.2"/>
+<text x="1350.5" y="173" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">12</text>
+<rect x="1369" y="147" width="31" height="40" fill="#e9edff" stroke="#8d9cc0" stroke-width="1.2"/>
+<text x="1384.5" y="173" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">13</text>
+<text x="960" y="235" text-anchor="start" fill="#162237" font-size="21" font-weight="650" class="sans">요청 A</text>
+<text x="1399" y="235" text-anchor="end" fill="#334ec1" font-size="20" font-weight="600" class="sans">2 → 11</text>
+<rect x="961" y="254" width="31" height="40" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="976.5" y="280" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">1</text>
+<rect x="995" y="254" width="31" height="40" fill="#334ec1" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1010.5" y="280" text-anchor="middle" fill="white" font-size="16" font-weight="500" class="sans">2</text>
+<rect x="1029" y="254" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1044.5" y="280" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">3</text>
+<rect x="1063" y="254" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1078.5" y="280" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">4</text>
+<rect x="1097" y="254" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1112.5" y="280" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">5</text>
+<rect x="1131" y="254" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1146.5" y="280" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">6</text>
+<rect x="1165" y="254" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1180.5" y="280" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">7</text>
+<rect x="1199" y="254" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1214.5" y="280" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">8</text>
+<rect x="1233" y="254" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1248.5" y="280" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">9</text>
+<rect x="1267" y="254" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1282.5" y="280" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">10</text>
+<rect x="1301" y="254" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1316.5" y="280" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">11</text>
+<rect x="1335" y="254" width="31" height="40" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="1350.5" y="280" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">12</text>
+<rect x="1369" y="254" width="31" height="40" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="1384.5" y="280" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">13</text>
+<text x="960" y="351" text-anchor="start" fill="#162237" font-size="21" font-weight="650" class="sans">요청 B</text>
+<text x="1399" y="351" text-anchor="end" fill="#334ec1" font-size="20" font-weight="600" class="sans">10 → 13,  1 → 6</text>
+<rect x="961" y="370" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="976.5" y="396" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">1</text>
+<rect x="995" y="370" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1010.5" y="396" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">2</text>
+<rect x="1029" y="370" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1044.5" y="396" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">3</text>
+<rect x="1063" y="370" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1078.5" y="396" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">4</text>
+<rect x="1097" y="370" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1112.5" y="396" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">5</text>
+<rect x="1131" y="370" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1146.5" y="396" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">6</text>
+<rect x="1165" y="370" width="31" height="40" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="1180.5" y="396" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">7</text>
+<rect x="1199" y="370" width="31" height="40" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="1214.5" y="396" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">8</text>
+<rect x="1233" y="370" width="31" height="40" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="1248.5" y="396" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">9</text>
+<rect x="1267" y="370" width="31" height="40" fill="#334ec1" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1282.5" y="396" text-anchor="middle" fill="white" font-size="16" font-weight="500" class="sans">10</text>
+<rect x="1301" y="370" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1316.5" y="396" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">11</text>
+<rect x="1335" y="370" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1350.5" y="396" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">12</text>
+<rect x="1369" y="370" width="31" height="40" fill="#a8b8f2" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1384.5" y="396" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">13</text>
+<path d="M1385 418V440H976V421" fill="none" stroke="#162237" stroke-width="1.9" marker-end="url(#arr)"/>
+<text x="1181" y="487" text-anchor="middle" fill="#47556D" font-size="19" font-weight="500" class="sans">끝에 도달하면 처음부터 이어 읽기</text>
+</svg>

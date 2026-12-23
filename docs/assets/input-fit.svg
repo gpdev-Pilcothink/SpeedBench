@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="560" viewBox="0 0 1440 560" role="img" aria-labelledby="title desc">
+<title id="title">Fitting a Standard input</title>
+<desc id="desc">Whole sources, a tagged prefix of the following source, or a clipped first source. Each message includes the task and formatting in its token count.</desc>
+<defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#162237"/></marker><style>.sans{font-family:Arial,"Malgun Gothic","Noto Sans KR","Apple SD Gothic Neo",sans-serif}.serif{font-family:Georgia,serif}</style></defs>
+<rect x="0" y="0" width="1440" height="560" fill="white" stroke="none" stroke-width="1.5"/>
+<path d="M32 24H1408 M32 536H1408" fill="none" stroke="#162237" stroke-width="2.5"/>
+<path d="M32 94H1408 M32 232H1408 M32 371H1408" fill="none" stroke="#bdc7d6" stroke-width="1.5"/>
+<path d="M318 44V511 M1100 44V511" fill="none" stroke="#bdc7d6" stroke-width="1.5"/>
+<text x="46" y="69" text-anchor="start" fill="#162237" font-size="25" font-weight="700" class="sans">Input condition</text>
+<text x="352" y="69" text-anchor="start" fill="#162237" font-size="25" font-weight="700" class="sans">Message sent to the model</text>
+<text x="1065" y="69" text-anchor="end" fill="#47556D" font-size="18" font-weight="400" class="sans">Schematic · not to scale</text>
+<text x="1130" y="69" text-anchor="start" fill="#162237" font-size="25" font-weight="700" class="sans">Total input tokens</text>
+<text x="45" y="151" text-anchor="start" fill="#334ec1" font-size="25" font-weight="600" class="serif">(a)</text>
+<text x="90" y="151" text-anchor="start" fill="#162237" font-size="23" font-weight="650" class="sans">Exact fit</text>
+<text x="46" y="192" text-anchor="start" fill="#47556D" font-size="18" font-weight="450" class="sans">All records fit.</text>
+<rect x="350" y="120" width="248" height="52" fill="#e9edff" stroke="#334ec1" stroke-width="1.35"/>
+<text x="474" y="154" text-anchor="middle" fill="#334ec1" font-size="20" font-weight="600" class="sans">Record A</text>
+<rect x="605" y="120" width="251" height="52" fill="#e9edff" stroke="#334ec1" stroke-width="1.35"/>
+<text x="730.5" y="154" text-anchor="middle" fill="#334ec1" font-size="20" font-weight="600" class="sans">Record B</text>
+<rect x="869" y="120" width="198" height="52" fill="#f2f5f8" stroke="#bdc7d6" stroke-width="1.35"/>
+<text x="968" y="154" text-anchor="middle" fill="#162237" font-size="20" font-weight="600" class="sans">Instructions</text>
+<text x="350" y="207" text-anchor="start" fill="#47556D" font-size="20" font-weight="450" class="sans">Use both complete records. No dummy block is needed.</text>
+<text x="1130" y="149" text-anchor="start" fill="#162237" font-size="33" font-weight="650" class="sans">2,048</text>
+<text x="1130" y="185" text-anchor="start" fill="#47556D" font-size="18" font-weight="500" class="sans">Full message</text>
+<text x="45" y="289" text-anchor="start" fill="#334ec1" font-size="25" font-weight="600" class="serif">(b)</text>
+<text x="90" y="289" text-anchor="start" fill="#162237" font-size="23" font-weight="650" class="sans">Space left</text>
+<text x="46" y="330" text-anchor="start" fill="#47556D" font-size="18" font-weight="450" class="sans">Keep A and B intact.</text>
+<rect x="350" y="259" width="105" height="52" fill="#e9edff" stroke="#334ec1" stroke-width="1.35"/>
+<text x="402.5" y="293" text-anchor="middle" fill="#334ec1" font-size="20" font-weight="600" class="sans">A</text>
+<rect x="463" y="259" width="106" height="52" fill="#e9edff" stroke="#334ec1" stroke-width="1.35"/>
+<text x="516" y="293" text-anchor="middle" fill="#334ec1" font-size="20" font-weight="600" class="sans">B</text>
+<rect x="577" y="259" width="279" height="52" fill="#fff5df" stroke="#c28018" stroke-width="1.35"/>
+<text x="716.5" y="293" text-anchor="middle" fill="#714600" font-size="20" font-weight="600" class="sans">&lt;dummy&gt;  C′  &lt;/dummy&gt;</text>
+<rect x="869" y="259" width="198" height="52" fill="#f2f5f8" stroke="#bdc7d6" stroke-width="1.35"/>
+<text x="968" y="293" text-anchor="middle" fill="#162237" font-size="20" font-weight="600" class="sans">Instructions</text>
+<text x="350" y="345" text-anchor="start" fill="#47556D" font-size="20" font-weight="450" class="sans">C′ is the start of the next record. Instruct the model to ignore it.</text>
+<text x="1130" y="287" text-anchor="start" fill="#162237" font-size="33" font-weight="650" class="sans">2,048</text>
+<text x="1130" y="323" text-anchor="start" fill="#47556D" font-size="18" font-weight="500" class="sans">2,031 + 17</text>
+<text x="1130" y="354" text-anchor="start" fill="#47556D" font-size="17" font-weight="500" class="sans">Tags included in 2,031</text>
+<text x="45" y="427" text-anchor="start" fill="#334ec1" font-size="25" font-weight="600" class="serif">(c)</text>
+<text x="90" y="427" text-anchor="start" fill="#162237" font-size="23" font-weight="650" class="sans">First too long</text>
+<text x="46" y="468" text-anchor="start" fill="#47556D" font-size="18" font-weight="450" class="sans">Keep the opening of A.</text>
+<rect x="350" y="397" width="506" height="52" fill="#e9edff" stroke="#334ec1" stroke-width="1.35"/>
+<text x="603" y="431" text-anchor="middle" fill="#334ec1" font-size="20" font-weight="600" class="sans">A′   ·   Active source excerpt</text>
+<path d="M849 388V458" fill="none" stroke="#334ec1" stroke-width="2" stroke-dasharray="4 4"/>
+<rect x="869" y="397" width="198" height="52" fill="#f2f5f8" stroke="#bdc7d6" stroke-width="1.35"/>
+<text x="968" y="431" text-anchor="middle" fill="#162237" font-size="20" font-weight="600" class="sans">Instructions</text>
+<text x="350" y="485" text-anchor="start" fill="#47556D" font-size="20" font-weight="450" class="sans">Cut the first record. Keep the task intact and omit the unused tail.</text>
+<text x="1130" y="425" text-anchor="start" fill="#162237" font-size="33" font-weight="650" class="sans">2,048</text>
+<text x="1130" y="461" text-anchor="start" fill="#47556D" font-size="18" font-weight="500" class="sans">Excerpt + formatting + task</text>
+</svg>

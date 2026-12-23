@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="560" viewBox="0 0 1440 560" role="img" aria-labelledby="title desc">
+<title id="title">Standard 모드의 데이터 추출</title>
+<desc id="desc">문학 원본의 11번 구절부터 원형으로 자료를 준비하고 요청 A는 준비한 구간의 5번 구절부터 다시 읽는다.</desc>
+<defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#162237"/></marker><style>.sans{font-family:Arial,"Malgun Gothic","Noto Sans KR","Apple SD Gothic Neo",sans-serif}.serif{font-family:Georgia,serif}</style></defs>
+<rect x="0" y="0" width="1440" height="560" fill="white" stroke="none" stroke-width="1.5"/>
+<path d="M32 24H1408 M32 536H1408" fill="none" stroke="#162237" stroke-width="2.5"/>
+<path d="M437 50V515 M921 50V515" fill="none" stroke="#bdc7d6" stroke-width="1.5"/>
+<text x="43" y="77" text-anchor="start" fill="#334ec1" font-size="26" font-weight="600" class="serif">(a)</text>
+<text x="88" y="77" text-anchor="start" fill="#162237" font-size="28" font-weight="700" class="sans">한 분야 선택</text>
+<text x="473" y="77" text-anchor="start" fill="#334ec1" font-size="26" font-weight="600" class="serif">(b)</text>
+<text x="518" y="77" text-anchor="start" fill="#162237" font-size="28" font-weight="700" class="sans">시작점 두 번 추출</text>
+<text x="960" y="77" text-anchor="start" fill="#334ec1" font-size="26" font-weight="600" class="serif">(c)</text>
+<text x="1005" y="77" text-anchor="start" fill="#162237" font-size="28" font-weight="700" class="sans">최종 메시지</text>
+<text x="43" y="118" text-anchor="start" fill="#47556D" font-size="21" font-weight="500" class="sans">문학 분야 예시</text>
+<rect x="43" y="144" width="88" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="87" y="175" text-anchor="middle" fill="#162237" font-size="18" font-weight="600" class="sans">Prose</text>
+<rect x="134" y="144" width="88" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="178" y="175" text-anchor="middle" fill="#162237" font-size="18" font-weight="600" class="sans">Code</text>
+<rect x="225" y="144" width="88" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="269" y="175" text-anchor="middle" fill="#162237" font-size="18" font-weight="600" class="sans">JSON</text>
+<rect x="316" y="144" width="88" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="360" y="175" text-anchor="middle" fill="#162237" font-size="18" font-weight="600" class="sans">Random</text>
+<rect x="43" y="195" width="88" height="48" fill="#334ec1" stroke="white" stroke-width="0"/>
+<text x="87" y="226" text-anchor="middle" fill="white" font-size="18" font-weight="600" class="sans">Lit.</text>
+<rect x="134" y="195" width="88" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="178" y="226" text-anchor="middle" fill="#162237" font-size="18" font-weight="600" class="sans">Pattern</text>
+<rect x="225" y="195" width="88" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="269" y="226" text-anchor="middle" fill="#162237" font-size="18" font-weight="600" class="sans">Math</text>
+<rect x="316" y="195" width="88" height="48" fill="#f2f5f8" stroke="white" stroke-width="0"/>
+<text x="360" y="226" text-anchor="middle" fill="#162237" font-size="18" font-weight="600" class="sans">Logic</text>
+<text x="43" y="289" text-anchor="start" fill="#162237" font-size="22" font-weight="650" class="sans">셰익스피어 원문 약 5.02 MB</text>
+<text x="43" y="323" text-anchor="start" fill="#47556D" font-size="20" font-weight="400" class="sans">행 단위로 묶어 구절 구성</text>
+<path d="M43 348H402" fill="none" stroke="#bdc7d6" stroke-width="1.5"/>
+<text x="43" y="390" text-anchor="start" fill="#162237" font-size="21" font-weight="600" class="sans">원본 구절</text>
+<rect x="43" y="409" width="26" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="56" y="437" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">1</text>
+<rect x="73" y="409" width="26" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="86" y="437" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">2</text>
+<rect x="103" y="409" width="26" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="116" y="437" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">3</text>
+<rect x="133" y="409" width="26" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="146" y="437" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">4</text>
+<rect x="163" y="409" width="26" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="176" y="437" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">5</text>
+<rect x="193" y="409" width="26" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="206" y="437" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">6</text>
+<rect x="223" y="409" width="26" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="236" y="437" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">7</text>
+<rect x="253" y="409" width="26" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="266" y="437" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">8</text>
+<rect x="283" y="409" width="26" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="296" y="437" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">9</text>
+<rect x="313" y="409" width="26" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="326" y="437" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">10</text>
+<rect x="343" y="409" width="26" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="356" y="437" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">11</text>
+<rect x="373" y="409" width="26" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="386" y="437" text-anchor="middle" fill="#162237" font-size="16" font-weight="500" class="sans">12</text>
+<text x="43" y="491" text-anchor="start" fill="#47556D" font-size="19" font-weight="400" class="sans">숫자는 원문 구절 번호</text>
+<text x="473" y="118" text-anchor="start" fill="#47556D" font-size="21" font-weight="600" class="sans">1   원본의 11번부터 준비</text>
+<rect x="473" y="147" width="41" height="43" fill="#334ec1" stroke="#334ec1" stroke-width="1.2"/>
+<text x="493.5" y="175" text-anchor="middle" fill="white" font-size="19" font-weight="500" class="sans">11</text>
+<rect x="518" y="147" width="41" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="538.5" y="175" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">12</text>
+<rect x="563" y="147" width="41" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="583.5" y="175" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">1</text>
+<rect x="608" y="147" width="41" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="628.5" y="175" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">2</text>
+<rect x="653" y="147" width="41" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="673.5" y="175" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">3</text>
+<rect x="698" y="147" width="41" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="718.5" y="175" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">4</text>
+<rect x="743" y="147" width="41" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="763.5" y="175" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">5</text>
+<rect x="788" y="147" width="41" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="808.5" y="175" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">6</text>
+<rect x="833" y="147" width="41" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="853.5" y="175" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">7</text>
+<text x="473" y="232" text-anchor="start" fill="#334ec1" font-size="21" font-weight="600" class="sans">11~12번 뒤에 1~7번 연결</text>
+<text x="473" y="270" text-anchor="start" fill="#47556D" font-size="19" font-weight="400" class="sans">원본이 짧으면 다시 이어 읽기</text>
+<path d="M473 296H874" fill="none" stroke="#bdc7d6" stroke-width="1.5"/>
+<text x="473" y="342" text-anchor="start" fill="#47556D" font-size="21" font-weight="600" class="sans">2   요청 A는 5번부터 추출</text>
+<rect x="473" y="364" width="41" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="493.5" y="392" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">11</text>
+<rect x="518" y="364" width="41" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="538.5" y="392" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">12</text>
+<rect x="563" y="364" width="41" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="583.5" y="392" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">1</text>
+<rect x="608" y="364" width="41" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="628.5" y="392" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">2</text>
+<rect x="653" y="364" width="41" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="673.5" y="392" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">3</text>
+<rect x="698" y="364" width="41" height="43" fill="white" stroke="#bdc7d6" stroke-width="1.2"/>
+<text x="718.5" y="392" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">4</text>
+<rect x="743" y="364" width="41" height="43" fill="#334ec1" stroke="#334ec1" stroke-width="1.2"/>
+<text x="763.5" y="392" text-anchor="middle" fill="white" font-size="19" font-weight="500" class="sans">5</text>
+<rect x="788" y="364" width="41" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="808.5" y="392" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">6</text>
+<rect x="833" y="364" width="41" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="853.5" y="392" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">7</text>
+<path d="M855 417V439H493V418" fill="none" stroke="#162237" stroke-width="1.9" marker-end="url(#arr)"/>
+<text x="673" y="490" text-anchor="middle" fill="#334ec1" font-size="20" font-weight="600" class="sans">5 → 7,  11 → 12,  1</text>
+<path d="M412 168H460" fill="none" stroke="#162237" stroke-width="1.8" marker-end="url(#arr)"/>
+<path d="M899 168H945" fill="none" stroke="#162237" stroke-width="1.8" marker-end="url(#arr)"/>
+<text x="960" y="118" text-anchor="start" fill="#47556D" font-size="21" font-weight="500" class="sans">본문과 지시문 분리</text>
+<rect x="961" y="145" width="435" height="152" fill="#f2f5f8" stroke="none" stroke-width="1.5"/>
+<text x="978" y="179" text-anchor="start" fill="#162237" font-size="20" font-weight="600" class="sans">&lt;source_data&gt;</text>
+<rect x="979" y="193" width="62" height="43" fill="#334ec1" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1010" y="221" text-anchor="middle" fill="white" font-size="19" font-weight="500" class="sans">5</text>
+<rect x="1045" y="193" width="62" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1076" y="221" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">6</text>
+<rect x="1111" y="193" width="62" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1142" y="221" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">7</text>
+<rect x="1177" y="193" width="62" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1208" y="221" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">11</text>
+<rect x="1243" y="193" width="62" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1274" y="221" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">12</text>
+<rect x="1309" y="193" width="62" height="43" fill="#e9edff" stroke="#334ec1" stroke-width="1.2"/>
+<text x="1340" y="221" text-anchor="middle" fill="#162237" font-size="19" font-weight="500" class="sans">1</text>
+<text x="978" y="275" text-anchor="start" fill="#162237" font-size="20" font-weight="600" class="sans">&lt;/source_data&gt;</text>
+<rect x="961" y="313" width="435" height="134" fill="#e9edff" stroke="none" stroke-width="1.5"/>
+<text x="978" y="346" text-anchor="start" fill="#334ec1" font-size="20" font-weight="600" class="sans">&lt;task_instruction&gt;</text>
+<text x="978" y="387" text-anchor="start" fill="#162237" font-size="20" font-weight="500" class="sans">마지막 구절의 문체를 이어서 작성</text>
+<text x="978" y="426" text-anchor="start" fill="#334ec1" font-size="20" font-weight="600" class="sans">&lt;/task_instruction&gt;</text>
+<text x="960" y="491" text-anchor="start" fill="#47556D" font-size="20" font-weight="500" class="sans">서버가 보고한 전체 입력 길이 확인</text>
+</svg>
