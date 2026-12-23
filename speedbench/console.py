@@ -10,12 +10,12 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-from .report import CONCURRENT_LABEL, cache_percent, computed_tokens, condition, is_estimate, load_run, model_title
+from .report import CONCURRENT_LABEL, cache_percent, condition, is_estimate, load_run, model_title
 
 
 METRICS = (
     ("Decode", "decode_tps", "tok/s"),
-    ("Prefill", "prefill_tps", "tok/s"),
+    ("Prefill~", "input_ttft_tps", "tok/s"),
     ("TTFT", "ttft_ms", "ms"),
     ("Total", "output_tps", "tok/s"),
 )
@@ -62,7 +62,7 @@ def metric_value(group, key):
 def metric_text(group, key, *, spread=False):
     value = metric_value(group, key)
     text = number(value)
-    if key == "decode_tps" and value is not None and is_estimate(group):
+    if key in ("decode_tps", "tpot_ms") and value is not None and is_estimate(group):
         text = "~" + text
     deviation = group["stats"].get(key, {}).get("stdev")
     if spread and deviation is not None:
@@ -78,9 +78,6 @@ def history():
 def run_info(run):
     settings = run["settings"]
     engine = settings.get("engine", "auto")
-    if engine == "auto":
-        source = next((g.get("prefill_source") for g in run["groups"] if g.get("prefill_source")), "")
-        engine = source.split(":")[0] if ":" in source else "auto"
     engine = {"vllm": "vLLM", "sglang": "SGLang", "llama.cpp": "llama.cpp"}.get(engine, "API")
     stamp = datetime.fromisoformat(run["started_at"].replace("Z", "+00:00")).astimezone()
     return engine, stamp.strftime("%Y-%m-%d %H:%M")
@@ -114,27 +111,48 @@ class Screen:
         name_width = sum(2 if unicodedata.east_asian_width(c) in ("W", "F") else 1 for c in name)
         model = self.ink(name, "title") + " " * (self.width - len(status) - name_width)
         model += self.ink(status, "ok" if count == ok else "warn")
-        setup = (f"{settings['input_tokens']:,} in  /  {settings['max_output_tokens']:,} max out"
-                 f"  /  C{settings['concurrency']}  /  {settings['requests']} runs  /  {settings['warmup']} warmup")
+        temp = settings.get("temperature")
+        sampling = "server" if temp is None else f"{temp:g}"
+        length_mode = "fixed" if settings.get("exact_tg") else "max"
+        setup = (f"{settings['input_tokens']:,} in · {settings['max_output_tokens']:,} {length_mode} out · "
+                 f"C{settings['concurrency']} · {settings['requests']} runs · {settings['warmup']} warmup · T {sampling}")
+        usage = [g.get("thinking") for g in run["groups"] if g["success"]]
+        if len(run["groups"]) > 1:
+            share = "Thinking N/A"
+            if usage and all(usage):
+                total = sum(item["completion_tokens"] for item in usage)
+                reasoning = sum(item["reasoning_tokens"] for item in usage)
+                share = f"Thinking {100 * reasoning / total:.1f}%"
+            if len(setup) + len(share) + 2 <= self.width:
+                setup += share.rjust(self.width - len(setup))
         return [line, model, self.ink(fit(setup, self.width), "muted"), self.rule()]
+
+    def workload_title(self, group):
+        title = f"{group['workload'].upper()}   {group['success']}/{group['requests']}"
+        usage = group.get("thinking")
+        share = f"{usage['percent']:.1f}%" if usage else "N/A"
+        detail = f"Thinking {share}"
+        if usage:
+            counts = f"  ({usage['reasoning_tokens']:,}/{usage['completion_tokens']:,} tok)"
+            if len(title) + len(detail) + len(counts) + 2 <= self.width:
+                detail += counts
+        title = fit(title, self.width - len(detail) - 1)
+        return self.ink(title, "accent") + self.ink(detail.rjust(self.width - len(title)), "title")
 
     def details(self, group, *, compact=False):
         stats = group["stats"]
-        latency = metric_value(group, "prefill_ms")
-        prefill = metric_text(group, "prefill_tps")
+        prefill = metric_text(group, "input_ttft_tps")
         speed = prefill + " tok/s" if prefill != "N/A" else prefill
-        if latency is not None:
-            speed = f"{speed} · {latency:.1f} ms" if prefill != "N/A" else f"{latency:.1f} ms"
         lines = []
         if self.width >= 74:
             span = self.width // 3
-            headings = "  DECODE".ljust(span) + "  PREFILL".ljust(span) + "  TTFT"
+            headings = "  DECODE".ljust(span) + "  PREFILL~ (INPUT/TTFT)".ljust(span) + "  TTFT"
             values = ("  " + metric_text(group, "decode_tps") + " tok/s").ljust(span)
             values += ("  " + speed).ljust(span) + "  " + metric_text(group, "ttft_ms") + " ms"
             lines.extend([self.ink(headings, "muted"), self.ink(values, "title")])
         else:
-            lines.extend([f"  Decode   {metric_text(group, 'decode_tps')} tok/s",
-                          f"  Prefill  {speed}", f"  TTFT     {metric_text(group, 'ttft_ms')} ms"])
+            lines.extend([f"  Decode      {metric_text(group, 'decode_tps')} tok/s",
+                          fit(f"  Input/TTFT  {speed}", self.width), f"  TTFT        {metric_text(group, 'ttft_ms')} ms"])
         if "concurrent_decode_tps" in stats:
             value = metric_text(group, "concurrent_decode_tps", spread=True)
             valid = stats["concurrent_decode_tps"]["count"]
@@ -147,19 +165,24 @@ class Screen:
             if rounds and len(label + coverage) <= self.width:
                 label += coverage
             lines.append(self.ink(label, "accent"))
+        if "server_usage:first_event_assumed_one" in group["decode_sources"]:
+            lines.append(self.ink(fit("  Legacy estimate · assumed one token in the first event", self.width), "warn"))
+        elif group.get("missing_decode_counts"):
+            missing = group["missing_decode_counts"]
+            hint = f"  Decode · {missing} missing token counts · use --tokenizer for an estimate"
+            lines.append(self.ink(fit(hint, self.width), "warn"))
+        elif group["success"] and not stats["decode_tps"]["count"]:
+            lines.append(self.ink(fit("  Decode unavailable · no measurable token window", self.width), "warn"))
         if not compact:
-            timing = (f"Total {number(group['output_tps'])} tok/s   ·   TPOT {number(stats['tpot_ms']['mean'])} ms"
+            timing = (f"Total {number(group['output_tps'])} tok/s   ·   TPOT {metric_text(group, 'tpot_ms')} ms"
                       f"   ·   E2E {number(stats['e2e_ms']['mean'], 1)} ms")
             lines.append(self.ink(fit("  " + timing, self.width), "muted"))
         tokens = (f"  Tokens   {number(stats['prompt_tokens']['mean'], 1)} in"
                   f"   {number(stats['completion_tokens']['mean'], 1)} out")
-        computed = computed_tokens(group)
-        if computed is not None and self.width >= 64:
-            tokens += f"   {number(computed, 1)} computed"
         lines.append(fit(tokens, self.width))
         reused = cache_percent(group)
         if reused is not None and reused >= 0.1:
-            lines.append(self.ink(fit(f"  ~{reused:.1f}% prefix reuse · prefill counts new tokens only", self.width), "warn"))
+            lines.append(self.ink(fit(f"  {reused:.1f}% cached input · included in Input/TTFT", self.width), "warn"))
         return lines
 
     def render(self, run, selected=0, metric=0, position=None, height=30):
@@ -168,8 +191,6 @@ class Screen:
         lines = self.header(run, position)
         metrics = run_metrics(run)
         name, key, unit = metrics[metric]
-        if key == "prefill_tps" and all(metric_value(g, key) is None for g in groups):
-            key, unit = "prefill_ms", "ms"
         tabs = []
         for i, (title, _, _) in enumerate(metrics):
             text = f" {i + 1} {title} "
@@ -182,14 +203,16 @@ class Screen:
             lines.append(f" {metric + 1}/{len(metrics)}  {name}  ({unit})")
         values = [metric_value(group, key) for group in groups]
         peak = max((value for value in values if value is not None), default=0)
-        if height >= 25:
+        detail_lines = self.details(active, compact=height < 23)
+        padding = height >= 12 + len(groups) + len(detail_lines)
+        if padding:
             lines.append("")
         # A single workload has no peers to compare.
         if len(groups) == 1:
             summary = f"  {name}   {metric_text(active, key, spread=True)} {unit}"
             lines.append(self.ink(fit(summary, self.width), "accent"))
         else:
-            visible = min(len(groups), max(1, height - 11 - len(metrics)))
+            visible = min(len(groups), max(1, height - 10 - len(detail_lines) - 2 * int(padding)))
             start = max(0, min(selected - visible // 2, len(groups) - visible))
             for i in range(start, start + visible):
                 group = groups[i]
@@ -205,12 +228,11 @@ class Screen:
                 prefix = "› " if i == selected else "  "
                 caption = self.ink(prefix + label.ljust(12), "accent" if i == selected else "title")
                 lines.append(caption + bar + self.ink(value_text, "accent" if i == selected else "title"))
-        if height >= 25:
+        if padding:
             lines.append("")
         lines.append(self.rule())
-        title = f"{active['workload'].upper()}   {active['success']}/{active['requests']}"
-        lines.append(self.ink(title, "accent"))
-        lines.extend(self.details(active, compact=height < 23))
+        lines.append(self.workload_title(active))
+        lines.extend(detail_lines)
         lines.append(self.rule())
         if self.width >= 63:
             help_line = "↑↓ Workload   1-4 Metric   ←→ History   N New test   Q Quit"
@@ -229,10 +251,9 @@ def console_report(runs, width):
     for index, run in enumerate(runs, 1):
         lines.extend(screen.header(run, f"Run {index}" if len(runs) > 1 else None))
         for group in run["groups"]:
-            title = f"{group['workload'].upper()}   {group['success']}/{group['requests']}"
+            lines.append(screen.workload_title(group))
             if len(runs) > 1:
-                title += "   " + condition(run, group)
-            lines.append(title)
+                lines.append("  Condition " + condition(run, group))
             lines.extend(screen.details(group))
             lines.append("")
     return "\n".join(lines)

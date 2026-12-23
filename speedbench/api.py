@@ -72,15 +72,22 @@ class Endpoint:
 
     @contextmanager
     def open(self, method, path, body=None, *, accept="application/json"):
-        try:
-            conn = self.connections.get_nowait()
-        except Empty:
+        # Pool inference connections separately from one-off model discovery.
+        conn = None
+        if method == "POST":
+            try:
+                conn = self.connections.get_nowait()
+            except Empty:
+                pass
+        if conn is None:
             scheme, host, port = self.origin
             if scheme == "https":
                 conn = http.client.HTTPSConnection(host, port, timeout=self.timeout, context=ssl.create_default_context())
             else:
                 conn = http.client.HTTPConnection(host, port, timeout=self.timeout)
         headers = {**self.headers, "Accept": accept}
+        if method == "GET":
+            headers["Connection"] = "close"
         if body is not None:
             headers["Content-Type"] = "application/json"
         reuse = False
@@ -91,7 +98,7 @@ class Endpoint:
                 if not 200 <= response.status < 300:
                     raise EndpointError(f"HTTP {response.status}")
                 yield response
-                reuse = response.isclosed() and not response.will_close
+                reuse = method == "POST" and response.isclosed() and not response.will_close
         except TimeoutError as exc:
             raise EndpointError(f"Timed out after {self.timeout:g}s") from exc
         except (http.client.HTTPException, OSError) as exc:
@@ -103,11 +110,10 @@ class Endpoint:
                 conn.close()
 
 
-def route_paths(path: str) -> tuple[str, str]:
-    if path.endswith("/v1/chat/completions"):
-        path = path.removesuffix("/chat/completions")
-    api = path if path.endswith("/v1") else path + "/v1"
-    return api, api.removesuffix("/v1") + "/metrics"
+def api_path(path: str) -> str:
+    if path.endswith("/chat/completions"):
+        return path.removesuffix("/chat/completions")
+    return path if path.endswith("/v1") else path + "/v1"
 
 
 def discover_model(endpoint: Endpoint, api: str) -> tuple[str, int]:
@@ -128,10 +134,6 @@ def discover_model(endpoint: Endpoint, api: str) -> tuple[str, int]:
     except (EndpointError, ValueError) as exc:
         raise EndpointError(f"Model discovery failed via GET {api}/models: {exc}. Supply --model MODEL_ID.") from exc
     return ids[0], len(ids)
-
-
-def number(value):
-    return value if type(value) in (int, float) and 0 <= value < float("inf") else None
 
 
 def token_count(value):
@@ -170,9 +172,6 @@ class Completion:
     elapsed_ms: float = 0.0
     finish_reason: str | None = None
     chunks: int = 0
-    prefill_ms: float | None = None
-    prefill_tokens: int | None = None
-    server_decode_tps: float | None = None
     error: str | None = None
     output_events: list[dict] = field(default_factory=list)
 
@@ -199,27 +198,35 @@ def event_counts(choice, delta, cumulative, previous):
 
 
 def complete(endpoint: Endpoint, api: str, model: str, prompt: str, output_tokens: int,
-             temperature: float, cache_policy: str = "server", *,
-             event_origin: float | None = None, engine: str = "auto") -> Completion:
+             temperature: float | None, cache_policy: str = "server", *,
+             event_origin: float | None = None, engine: str = "auto", exact_tg: bool = False) -> Completion:
     payload = {
         "model": model, "messages": [{"role": "user", "content": prompt}],
         "stream": True, "stream_options": {"include_usage": True},
-        "max_tokens": output_tokens, "temperature": temperature,
+        "max_tokens": output_tokens,
     }
+    if temperature is not None:
+        payload["temperature"] = temperature
+    if exact_tg:
+        payload.update(min_tokens=output_tokens, ignore_eos=True)
     if cache_policy == "salt":
         payload["cache_salt"] = uuid4().hex
     elif cache_policy == "no-cache-prompt":
         payload["cache_prompt"] = False
-    if event_origin is not None:
-        if engine in ("vllm", "sglang"):
-            payload["stream_options"]["continuous_usage_stats"] = True
-        elif engine == "llama.cpp":
-            payload["timings_per_token"] = True
+    # A single stream can also deliver several accepted tokens in one event.
+    if engine == "vllm":
+        payload["return_token_ids"] = True
+    if engine in ("vllm", "sglang"):
+        payload["stream_options"]["continuous_usage_stats"] = True
+    elif engine == "llama.cpp":
+        payload["timings_per_token"] = True
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     result = Completion()
     content, thoughts = [], []
     previous_tokens = 0
     started = perf_counter()
+    if event_origin is None:
+        event_origin = started
     done = False
     try:
         with endpoint.open("POST", api + "/chat/completions", body, accept="text/event-stream") as response:
@@ -237,11 +244,11 @@ def complete(endpoint: Endpoint, api: str, model: str, prompt: str, output_token
                 if event.get("error"):
                     raise EndpointError("Server sent a streaming error")
                 usage = event.get("usage")
+                reported = token_count(usage.get("completion_tokens")) if isinstance(usage, dict) else None
                 if isinstance(usage, dict):
-                    for attribute in ("prompt_tokens", "completion_tokens"):
-                        count = token_count(usage.get(attribute))
-                        if count is not None:
-                            setattr(result, attribute, count)
+                    prompt_count = token_count(usage.get("prompt_tokens"))
+                    if prompt_count is not None:
+                        result.prompt_tokens = prompt_count
                     for group, name, attribute in (
                         ("prompt_tokens_details", "cached_tokens", "cached_tokens"),
                         ("completion_tokens_details", "reasoning_tokens", "reasoning_tokens"),
@@ -250,16 +257,9 @@ def complete(endpoint: Endpoint, api: str, model: str, prompt: str, output_token
                         count = token_count(details.get(name)) if isinstance(details, dict) else None
                         if count is not None:
                             setattr(result, attribute, count)
+                # Some streams include a cumulative token count alongside engine
+                # timings. All elapsed times come from our own clock.
                 timings = event.get("timings")
-                if isinstance(timings, dict):
-                    for attr, key, convert in (
-                        ("prefill_ms", "prompt_ms", number), ("prefill_tokens", "prompt_n", token_count),
-                        ("cached_tokens", "cache_n", token_count),
-                        ("server_decode_tps", "predicted_per_second", number),
-                    ):
-                        value = convert(timings.get(key))
-                        if value is not None:
-                            setattr(result, attr, value)
                 choices = event.get("choices")
                 choice = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
                 if isinstance(choice.get("finish_reason"), str):
@@ -277,24 +277,27 @@ def complete(endpoint: Endpoint, api: str, model: str, prompt: str, output_token
                         result.ttfo_ms = observed
                 if thought:
                     thoughts.append(thought)
-                if event_origin is not None:
-                    cumulative = token_count(usage.get("completion_tokens")) if isinstance(usage, dict) else None
-                    if cumulative is None and isinstance(timings, dict):
-                        cumulative = token_count(timings.get("predicted_n"))
-                    if text or thought:
-                        tokens, previous_tokens = event_counts(choice, delta, cumulative, previous_tokens)
-                        result.output_events.append({"received_s": received - event_origin, "tokens": tokens})
-                    elif cumulative is not None:
-                        # Metadata can advance a counter, but is never an output arrival.
-                        previous_tokens = cumulative
+                # New output invalidates a partial usage total from an earlier event.
+                if reported is not None or text or thought:
+                    result.completion_tokens = reported
+                cumulative = reported
+                if cumulative is None and isinstance(timings, dict):
+                    cumulative = token_count(timings.get("predicted_n"))
                 if text or thought:
+                    tokens, previous_tokens = event_counts(choice, delta, cumulative, previous_tokens)
+                    result.output_events.append({"received_s": received - event_origin, "tokens": tokens})
                     if result.ttft_ms is None:
                         result.ttft_ms = observed
                         result.first_chunk = thought + text
-                        if isinstance(usage, dict):
-                            result.first_usage_tokens = token_count(usage.get("completion_tokens"))
+                        result.first_usage_tokens = previous_tokens
+                    elif observed == result.ttft_ms:
+                        result.first_chunk += thought + text
+                        result.first_usage_tokens = previous_tokens
                     result.e2e_ms = observed
                     result.chunks += 1
+                elif cumulative is not None:
+                    # Metadata can advance a counter, but is never an output arrival.
+                    previous_tokens = cumulative
         if not done and result.finish_reason is None:
             raise EndpointError("Stream ended without [DONE] or a finish reason")
         if not result.chunks:

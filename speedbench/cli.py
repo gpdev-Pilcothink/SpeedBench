@@ -7,14 +7,13 @@ import hashlib
 import math
 import os
 import sys
-from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from .api import Endpoint, EndpointError, discover_model, route_paths, server_url
-from .benchmark import execute_group, metric_snapshot
-from .console import browse, console_report, history, interactive, terminal_width
+from .api import Endpoint, EndpointError, api_path, discover_model, server_url
+from .benchmark import execute_group
+from .console import browse, console_report, history, interactive, metric_text, terminal_width
 from .data import prepare_pack
 from .report import condition, display_name, load_run, markdown, write_run
 from .workloads import PACK_PATH, WORKLOADS, TokenCounter, demo_samples, read_samples, select_samples
@@ -42,6 +41,8 @@ def timeout_value(value):
 
 
 def temperature_value(value):
+    if value.lower() == "server":
+        return None
     temperature = float(value)
     if not 0 <= temperature <= 2:
         raise argparse.ArgumentTypeError("must be between 0 and 2")
@@ -51,7 +52,7 @@ def temperature_value(value):
 def parser():
     cli = argparse.ArgumentParser(prog="speedbench", description="Open saved results in the terminal or run a new LLM benchmark.")
     commands = cli.add_subparsers(dest="command")
-    run = commands.add_parser("run", help="benchmark an OpenAI-compatible endpoint",
+    run = commands.add_parser("run", help="benchmark any OpenAI-compatible streaming Chat Completions endpoint",
                               formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     run.add_argument("server", nargs="?", help="server IP (default port 8000), host:port or full URL")
     run.add_argument("--url", help="server IP or URL, prompted when omitted")
@@ -60,17 +61,20 @@ def parser():
     run.add_argument("--workload", choices=(*WORKLOADS, "all"), default="prose", help="workload to measure")
     run.add_argument("--input-tokens", type=positive, default=1024, help="target prompt size for built-in samples")
     run.add_argument("--max-output-tokens", type=positive, default=128, help="output token cap")
+    run.add_argument("--exact-tg", action="store_true",
+                     help="request a fixed output length with min_tokens and ignore_eos")
     run.add_argument("--requests", type=positive, default=3, help="measured requests per workload")
     run.add_argument("--concurrency", type=positive, default=1, help="maximum in-flight measured requests")
     run.add_argument("--warmup", type=nonnegative, default=1, help="unmeasured requests per workload")
     run.add_argument("--seed", type=int, default=42, help="prompt selection seed")
-    run.add_argument("--temperature", type=temperature_value, default=0.0, help="sampling temperature")
+    run.add_argument("--temperature", type=temperature_value, default=0.0,
+                     help="sampling temperature, or 'server' to use the server default")
     run.add_argument("--timeout", type=timeout_value, default=120.0, help="request timeout in seconds")
-    run.add_argument("--engine", choices=("auto", "vllm", "sglang", "llama.cpp"), default="auto",
-                     help="server-side metrics adapter")
+    run.add_argument("--engine", choices=("auto", "openai", "vllm", "sglang", "llama.cpp"), default="auto",
+                     help="stream token and cache options (openai uses only standard options)")
     run.add_argument("--cache-mode", choices=("auto", "server"), default="auto",
                      help="isolate prompt caches on recognized engines or keep server behavior")
-    run.add_argument("--metrics-url", help="override the metrics URL; use 'off' to disable scraping")
+    run.add_argument("--metrics-url", choices=("off",), help=argparse.SUPPRESS)
     inputs = run.add_mutually_exclusive_group()
     inputs.add_argument("--dataset", choices=("auto", "nvidia", "demo"), default="auto", help="built-in dataset source")
     inputs.add_argument("--prompt-file", type=Path, help="custom JSONL workload samples")
@@ -171,17 +175,12 @@ def choose_workload():
         print("Select a workload number or press Enter for all.")
 
 
-def detect_engine(args, endpoint, metrics, metrics_path, model):
+def detect_engine(args, endpoint):
     if args.engine != "auto":
         return args.engine
     if endpoint.model_owner in {"vllm", "sglang", "llama.cpp"}:
         return endpoint.model_owner
-    if metrics:
-        probe = metric_snapshot(metrics, metrics_path, model)
-        for name, _ in probe or {}:
-            if name.startswith(("vllm:", "sglang:")):
-                return name.split(":", 1)[0]
-    return "auto"
+    return "openai"
 
 
 def run_benchmark(args, *, from_menu=False):
@@ -199,9 +198,8 @@ def run_benchmark(args, *, from_menu=False):
     counter = TokenCounter(args.tokenizer)
     key = os.environ.get("SPEEDBENCH_API_KEY")
     rows, results = [], []
-    with ExitStack() as stack:
-        endpoint = stack.enter_context(Endpoint(args.url, args.timeout, key))
-        api, metrics_path = route_paths(endpoint.path)
+    with Endpoint(args.url, args.timeout, key) as endpoint:
+        api = api_path(endpoint.path)
         model = args.model
         if model is None:
             model, count = discover_model(endpoint, api)
@@ -212,17 +210,7 @@ def run_benchmark(args, *, from_menu=False):
         samples, dataset = get_samples(args)
         available = {sample.workload for sample in samples}
         types = [name for name in WORKLOADS if name in available] if args.workload == "all" else (args.workload,)
-        metrics = None
-        if args.metrics_url != "off" and (args.engine != "llama.cpp" or args.metrics_url):
-            if args.metrics_url:
-                candidate = Endpoint(args.metrics_url, min(args.timeout, 3))
-                if candidate.origin == endpoint.origin and key:
-                    candidate = Endpoint(args.metrics_url, min(args.timeout, 3), key)
-                metrics = stack.enter_context(candidate)
-                metrics_path = metrics.path or "/metrics"
-            else:
-                metrics = stack.enter_context(Endpoint(args.url, min(args.timeout, 3), key))
-        engine = detect_engine(args, endpoint, metrics, metrics_path, model)
+        engine = detect_engine(args, endpoint)
         cache_policy = "server"
         if args.cache_mode == "auto":
             cache_policy = {"vllm": "salt", "sglang": "salt", "llama.cpp": "no-cache-prompt"}.get(engine, "server")
@@ -240,12 +228,12 @@ def run_benchmark(args, *, from_menu=False):
                 line = f"  {index}/{len(types)}  {workload.upper():<11}  {phase:<7}  [{bar}]  {done}/{total}"
                 print("\r" + line[:terminal_width()], end="", flush=True, file=sys.stderr)
 
-            trial_rows, result = execute_group(endpoint, api, metrics, metrics_path, model,
+            trial_rows, result = execute_group(endpoint, api, model,
                                                warm, measured, counter, args, cache_policy,
                                                progress if progress_enabled else None, engine=engine)
             if progress_enabled:
-                speed = result["stats"]["decode_tps"]["mean"]
-                rate = f"  {speed:,.2f} tok/s" if speed is not None else ""
+                speed = metric_text(result, "decode_tps")
+                rate = f"  {speed} tok/s" if speed != "N/A" else "  Decode N/A"
                 line = f"  {index}/{len(types)}  {workload.upper():<11}  {result['success']}/{len(measured)} completed{rate}"
                 print("\r" + line[:terminal_width()].ljust(min(terminal_width(), 62)), file=sys.stderr)
             rows.extend(trial_rows)
@@ -257,7 +245,7 @@ def run_benchmark(args, *, from_menu=False):
     settings = {name: getattr(args, name) for name in (
         "input_tokens", "max_output_tokens", "requests", "concurrency", "warmup", "seed", "temperature", "timeout",
     )}
-    settings.update(engine=engine, cache_policy=cache_policy)
+    settings.update(engine=engine, cache_policy=cache_policy, exact_tg=args.exact_tg)
     run = {"schema_version": 1, "label": display_name(args.label or ""), "model": display_name(model) or "Model",
            "started_at": date.isoformat(), "dataset": dataset, "prompt_sizing": counter.identity,
            "settings": settings, "groups": results}

@@ -1,3 +1,4 @@
+import csv
 import io
 import json
 import os
@@ -12,8 +13,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from speedbench import cli, console, data, report
-from speedbench.api import server_url
-from speedbench.benchmark import SGLANG_TIME, engine_prefill
+from speedbench.api import api_path, server_url
+from speedbench.benchmark import input_ttft_rate, thinking_usage
 from speedbench.workloads import read_samples
 
 
@@ -35,19 +36,11 @@ class FakeEndpoint(BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.gets.append(self.path)
         if self.path == "/gateway/v1/models" and self.server.discovery == "ok":
-            content = json.dumps({"data": [{"id": "mock-model", "owned_by": "vllm"}, {"id": "alternative"}]}).encode()
+            content = json.dumps({"data": [{"id": "mock-model", "owned_by": self.server.owner},
+                                           {"id": "alternative"}]}).encode()
             self.send(200, "application/json", content)
         elif self.path == "/gateway/v1/models" and self.server.discovery == "empty":
             self.send(200, "application/json", b'{"data":[]}')
-        elif self.path == "/gateway/metrics" and self.server.mode == "vllm":
-            count = len(self.server.posts) + 100
-            stats = (
-                f'vllm:request_prefill_time_seconds_count{{model_name="mock-model"}} {count}\n'
-                f'vllm:request_prefill_time_seconds_sum{{model_name="mock-model"}} {count * 0.02}\n'
-                f'vllm:request_prefill_kv_computed_tokens_count{{model_name="mock-model"}} {count}\n'
-                f'vllm:request_prefill_kv_computed_tokens_sum{{model_name="mock-model"}} {count * 1000}\n'
-            )
-            self.send(200, "text/plain", stats.encode())
         else:
             self.send(404, "application/json", b"{}")
 
@@ -60,8 +53,10 @@ class FakeEndpoint(BaseHTTPRequestHandler):
         prompt = payload["messages"][0]["content"]
         fragments = ('{"title":"Test",', '"findings":["a","b","c"]}') if "Return one JSON object" in prompt else ("7 7", " 7 7")
         events = [b': comment\r\n\r\n', self.event({"choices": [{"delta": {"role": "assistant", "content": ""}}]})]
-        events.append(self.event({"choices": [{"delta": {"content": fragments[0]}}],
-                                  "usage": {"prompt_tokens": 1019, "completion_tokens": 2}}))
+        first = {"choices": [{"delta": {"content": fragments[0]}}]}
+        if self.server.mode != "final-only":
+            first["usage"] = {"prompt_tokens": 1019, "completion_tokens": 2}
+        events.append(self.event(first))
         second = {"choices": [{"delta": {"content": fragments[1]}}]}
         if self.server.mode == "continuous" and payload["stream_options"].get("continuous_usage_stats"):
             second["usage"] = {"prompt_tokens": 1019, "completion_tokens": 4}
@@ -69,6 +64,11 @@ class FakeEndpoint(BaseHTTPRequestHandler):
         if self.server.mode != "broken":
             events.append(self.event({"choices": [{"delta": {}, "finish_reason": "length"}]}))
             final = {"choices": [], "usage": {"prompt_tokens": 1019, "completion_tokens": 4}}
+            if self.server.mode == "thinking":
+                reasoning, total = [(4, 4), (2, 4), (0, 8), (2, 4)][len(self.server.posts) - 1]
+                final["usage"].update(completion_tokens=total, completion_tokens_details={"reasoning_tokens": reasoning})
+            if self.server.mode == "vllm":
+                final["usage"]["prompt_tokens_details"] = {"cached_tokens": 19}
             if self.server.mode == "llama.cpp":
                 final["timings"] = {"prompt_n": 1000, "cache_n": 19, "prompt_ms": 20, "predicted_per_second": 80}
             events.extend((self.event(final), b"data: [DONE]\r\n\r\n"))
@@ -94,7 +94,7 @@ class SpeedBenchCLI(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeEndpoint)
         self.server.gets, self.server.posts = [], []
-        self.server.discovery, self.server.mode = "ok", "vllm"
+        self.server.discovery, self.server.mode, self.server.owner = "ok", "vllm", "vllm"
         thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(self.server.server_close)
@@ -115,9 +115,10 @@ class SpeedBenchCLI(unittest.TestCase):
         result, output = self.run_cli("default")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Discovered model: mock-model", result.stderr)
-        self.assertEqual(self.server.gets.count("/gateway/v1/models"), 1)
+        self.assertEqual(self.server.gets, ["/gateway/v1/models"])
         self.assertEqual(len(self.server.posts), 4)
-        self.assertTrue(all("continuous_usage_stats" not in p["stream_options"] for p in self.server.posts))
+        self.assertTrue(all(p["stream_options"]["continuous_usage_stats"] for p in self.server.posts))
+        self.assertTrue(all(p["return_token_ids"] for p in self.server.posts))
         self.assertTrue(all(p["model"] == "mock-model" and p["max_tokens"] == 128 for p in self.server.posts))
         self.assertEqual(len({p["cache_salt"] for p in self.server.posts}), 4)
         digest = json.loads((output / "report.json").read_text(encoding="utf-8"))
@@ -126,15 +127,20 @@ class SpeedBenchCLI(unittest.TestCase):
         self.assertEqual(digest["settings"]["input_tokens"], 1024)
         self.assertEqual(stats["prompt_tokens"]["mean"], 1019)
         self.assertEqual(stats["completion_tokens"]["mean"], 4)
-        self.assertAlmostEqual(stats["prefill_ms"]["mean"], 20)
-        self.assertAlmostEqual(stats["prefill_tps"]["mean"], 50000)
-        self.assertEqual(group["computed_prompt_tokens"], 1000)
+        self.assertNotIn("server_decode_tps", stats)
+        self.assertNotIn("accepted_tokens_per_draft", group)
+        self.assertNotIn("Server decode", result.stdout)
+        self.assertNotIn("prefill_ms", stats)
+        self.assertNotIn("prefill_tps", stats)
+        self.assertEqual(stats["input_ttft_tps"]["count"], 3)
+        self.assertIn("INPUT/TTFT", result.stdout.upper())
         self.assertAlmostEqual(report.cache_percent(group), 100 * 19 / 1019)
         self.assertEqual({path.name for path in output.iterdir()},
                          {"report.json", "requests.jsonl", "summary.csv", "summary.md"})
         self.assertNotIn("url", digest)
         self.assertNotIn("concurrent_decode_tps", stats)
         self.assertNotIn("Concurrent Decode", result.stdout)
+        self.assertIn("Thinking N/A", result.stdout)
         self.assertNotIn("|", result.stdout)
         self.assertIn("mock-model", result.stdout)
         for path in output.iterdir():
@@ -144,6 +150,72 @@ class SpeedBenchCLI(unittest.TestCase):
         rows = [json.loads(line) for line in (output / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual([row["phase"] for row in rows], ["warmup", "measure", "measure", "measure"])
         self.assertNotIn(rows[0]["prompt_sha256"], {row["prompt_sha256"] for row in rows[1:]})
+        measured = [1019 * 1000 / row["ttft_ms"] for row in rows[1:]]
+        self.assertAlmostEqual(stats["input_ttft_tps"]["mean"], sum(measured) / 3)
+
+    def test_thinking_share_excludes_warmup_and_uses_total_tokens(self):
+        self.server.mode = "thinking"
+        result, output = self.run_cli("thinking")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Thinking 25.0%  (4/16 tok)", result.stdout)
+        path = output / "report.json"
+        run = json.loads(path.read_text(encoding="utf-8"))
+        usage = run["groups"][0].pop("thinking")
+        self.assertEqual(usage["percent"], 25)
+        path.write_text(json.dumps(run), encoding="utf-8")
+        saved = report.load_run(output)
+        self.assertEqual(saved["groups"][0]["thinking"], usage)
+        self.assertIn("Thinking 25.0%", console.Screen(40).render(saved))
+        self.assertNotIn("thinking", json.loads(path.read_text(encoding="utf-8"))["groups"][0])
+        run["groups"][0]["workload_sha256"] = "different-run"
+        path.write_text(json.dumps(run), encoding="utf-8")
+        self.assertIn("Thinking N/A", console.Screen(78).render(report.load_run(output)))
+
+    def test_unknown_engine_uses_standard_chat_only_after_discovery(self):
+        self.server.owner, self.server.mode = "custom", "final-only"
+        result, output = self.run_cli("generic")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.server.gets, ["/gateway/v1/models"])
+        self.assertEqual(len(self.server.posts), 4)
+        for body in self.server.posts:
+            self.assertEqual(set(body), {"model", "messages", "stream", "stream_options", "max_tokens", "temperature"})
+            self.assertEqual(body["stream_options"], {"include_usage": True})
+        group = report.load_run(output)["groups"][0]
+        self.assertIsNone(group["stats"]["decode_tps"]["mean"])
+        with (output / "summary.csv").open(encoding="utf-8") as csv_file:
+            self.assertEqual(next(csv.DictReader(csv_file))["decode_is_estimate"], "")
+        self.assertIsNone(report.cache_percent(group))
+        self.assertGreater(group["stats"]["input_ttft_tps"]["mean"], 0)
+        self.assertGreater(group["output_tps"], 0)
+
+    def test_manual_model_never_probes_the_engine(self):
+        result, output = self.run_cli("manual", "--model", "my-model")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.server.gets, [])
+        self.assertEqual(report.load_run(output)["settings"]["engine"], "openai")
+        self.assertTrue(all(p["stream_options"] == {"include_usage": True} for p in self.server.posts))
+
+    def test_openai_mode_can_disable_detected_extensions(self):
+        result, output = self.run_cli("standard", "--engine", "openai")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.server.gets, ["/gateway/v1/models"])
+        self.assertEqual(report.load_run(output)["settings"]["cache_policy"], "server")
+        for body in self.server.posts:
+            self.assertNotIn("return_token_ids", body)
+            self.assertNotIn("cache_salt", body)
+            self.assertEqual(body["stream_options"], {"include_usage": True})
+
+    def test_fixed_output_with_server_sampling(self):
+        result, output = self.run_cli("matched", "--temperature", "server", "--max-output-tokens", 256, "--exact-tg")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for body in self.server.posts:
+            self.assertNotIn("temperature", body)
+            self.assertEqual(body["min_tokens"], 256)
+            self.assertEqual(body["max_tokens"], 256)
+            self.assertTrue(body["ignore_eos"])
+        run = report.load_run(output)
+        self.assertIsNone(run["settings"]["temperature"])
+        self.assertTrue(run["settings"]["exact_tg"])
 
     def test_manual_choice_and_all_workloads(self):
         self.server.discovery, self.server.mode = "unavailable", "llama.cpp"
@@ -158,7 +230,9 @@ class SpeedBenchCLI(unittest.TestCase):
         self.assertTrue(all(group["success"] == 3 for group in groups))
         pattern = next(item for item in groups if item["workload"] == "pattern")
         self.assertEqual(pattern["validation"]["pattern_ok"], 3)
-        self.assertEqual(pattern["stats"]["prefill_tps"]["mean"], 50000)
+        self.assertNotIn("server_decode_tps", pattern["stats"])
+        self.assertNotIn("prefill_ms", pattern["stats"])
+        self.assertIsNone(report.cache_percent(pattern))
         duplicate, second = self.run_cli("repeat", "--model", "manual-model", "--workload", "all", "--engine", "llama.cpp")
         self.assertEqual(duplicate.returncode, 0, duplicate.stderr)
         compare = self.invoke("compare", output, second)
@@ -176,7 +250,10 @@ class SpeedBenchCLI(unittest.TestCase):
         path = output / "report.json"
         run = json.loads(path.read_text(encoding="utf-8"))
         run.update(label=self.base, url=self.base, model="org/saved-model")
-        del run["groups"][0]["computed_prompt_tokens"]
+        stats = run["groups"][0]["stats"]
+        expected = stats.pop("input_ttft_tps")
+        stats["prefill_tps"] = {"mean": 50000, "count": 3, "stdev": None}
+        stats["server_decode_tps"] = {"mean": 80, "count": 3, "stdev": None}
         path.write_text(json.dumps(run), encoding="utf-8")
         result = self.invoke("report", output, "--open")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -191,7 +268,13 @@ class SpeedBenchCLI(unittest.TestCase):
             self.assertIn("org/saved-model", captured.getvalue())
             self.assertNotIn(self.base, captured.getvalue())
         self.assertEqual(len(self.server.posts), 4)
-        self.assertAlmostEqual(report.computed_tokens(run["groups"][0]), 1000)
+        self.assertEqual(report.load_run(output)["groups"][0]["stats"]["input_ttft_tps"], expected)
+        standalone = output / "standalone.json"
+        standalone.write_text(json.dumps(run), encoding="utf-8")
+        old = report.load_run(standalone)
+        self.assertIsNone(old["groups"][0]["stats"]["input_ttft_tps"]["mean"])
+        self.assertNotIn("Server decode", console.console_report([old], 80))
+        self.assertNotIn("50000.00", report.markdown([old]))
 
     def test_terminal_navigation(self):
         result, output = self.run_cli("terminal", "--workload", "all", "--warmup", 0, "--requests", 1)
@@ -282,12 +365,34 @@ class SpeedBenchCLI(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         group = report.load_run(output)["groups"][0]
         self.assertEqual(group["stats"]["decode_tps"]["count"], 2)
+        self.assertTrue(console.metric_text(group, "decode_tps").startswith("~"))
+        self.assertTrue(console.metric_text(group, "tpot_ms").startswith("~"))
+        self.assertEqual((output / "summary.md").read_text(encoding="utf-8").count("≈"), 2)
+        with (output / "summary.csv").open(encoding="utf-8") as csv_file:
+            self.assertEqual(next(csv.DictReader(csv_file))["decode_is_estimate"], "True")
         self.assertGreater(group["output_tps"], 0)
         self.assertIsNone(group["stats"]["concurrent_decode_tps"]["mean"])
         self.assertIn("Concurrent Decode (tok/s)  N/A", result.stdout)
 
 
 class SourceAndMetricsTests(unittest.TestCase):
+    def test_thinking_zero_full_and_incomplete_counts(self):
+        row = {"completion_tokens": 128, "reasoning_tokens": 0, "output_token_source": "server_usage"}
+        self.assertEqual(thinking_usage([row])["percent"], 0)
+        self.assertEqual(thinking_usage([{**row, "reasoning_tokens": 128}])["percent"], 100)
+        for invalid in ({"reasoning_tokens": None}, {"reasoning_tokens": 129},
+                        {"output_token_source": "retokenized_stream_text"}, {"completion_tokens": None}):
+            self.assertIsNone(thinking_usage([row, {**row, **invalid}]))
+        self.assertIsNone(thinking_usage([{**row, "completion_tokens": 0}]))
+
+    def test_full_chat_endpoint_preserves_gateway_prefix(self):
+        for prefix in ("", "/v1", "/gateway/v1", "/gateway/custom"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(api_path(prefix + "/chat/completions"), prefix)
+        self.assertEqual(api_path(""), "/v1")
+        self.assertEqual(api_path("/gateway"), "/gateway/v1")
+        self.assertEqual(api_path("/gateway/v1"), "/gateway/v1")
+
     def test_server_address_prompt(self):
         self.assertEqual(server_url("127.0.0.1"), "http://127.0.0.1:8000")
         self.assertEqual(server_url("localhost:8080/v1"), "http://localhost:8080/v1")
@@ -338,13 +443,10 @@ class SourceAndMetricsTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "prepare-data"):
                     cli.get_samples(args)
 
-    def test_prefill_stage_scope(self):
-        stage = (("stage", "prefill_forward"),)
-        after = {(SGLANG_TIME + "_sum", stage): 0.09, (SGLANG_TIME + "_count", stage): 3}
-        self.assertEqual(engine_prefill({}, after, 3, "sglang")["mean_ms"], 30)
-        self.assertIsNone(engine_prefill({}, after, 2, "sglang"))
-        after[(SGLANG_TIME + "_count", (("stage", "chunked_prefill"),))] = 1
-        self.assertIsNone(engine_prefill({}, after, 3, "sglang"))
+    def test_effective_input_rate_requires_both_inputs(self):
+        self.assertEqual(input_ttft_rate(1024, 250), 4096)
+        for tokens, ms in [(None, 250), (1024, None), (1024, 0), (0, 250)]:
+            self.assertIsNone(input_ttft_rate(tokens, ms))
 
     def test_nvidia_pack_preparation_with_format_fixtures(self):
         def fixture(url, _limit, **kwargs):

@@ -89,8 +89,54 @@ class EventAccountingTests(unittest.TestCase):
                 self.assertEqual((result.ttft_ms, result.e2e_ms), (2000, 5000))
                 self.assertEqual(result.completion_tokens, 9)
         single, payload = self.simulate("vllm", frames, origin=None)
-        self.assertEqual(payload["stream_options"], {"include_usage": True})
-        self.assertEqual(single.output_events, [])
+        self.assertEqual(payload["stream_options"], {"include_usage": True, "continuous_usage_stats": True})
+        self.assertTrue(payload["return_token_ids"])
+        self.assertEqual(single.output_events, stream((2, 2), (4, 5), (5, 2))["output_events"])
+
+    def test_decode_excludes_entire_first_timestamp_and_late_usage(self):
+        result, _ = self.simulate("vllm", [
+            (11, {"choices": [{"delta": {"role": "assistant"}}], "usage": {"completion_tokens": 1}}),
+            (12, {"choices": [{"delta": {"reasoning": "a"}}], "usage": {"completion_tokens": 6}}),
+            (12, {"choices": [{"delta": {"reasoning": "b"}}], "usage": {"completion_tokens": 10}}),
+            (13, {"choices": [{"delta": {"content": "c"}}], "usage": {"completion_tokens": 90}}),
+            (14, {"choices": [], "usage": {"completion_tokens": 128}}),
+        ], origin=None)
+        row = benchmark.request_record(Sample("a", "code", "test", "demo"), "test", result,
+                                       TokenCounter(None), "measure", 1)
+        self.assertEqual(row["decode_tps"], 80)
+        self.assertEqual(row["decode_window_tokens"], 80)
+        self.assertEqual(row["tpot_ms"], 12.5)
+        self.assertEqual(row["completion_tokens"], 128)
+
+    def test_client_rates_match_across_request_modes_despite_engine_timings(self):
+        frames = [
+            (11, {"choices": [{"delta": {"reasoning": "first batch"}}],
+                  "usage": {"completion_tokens": 5}}),
+            (11.25, {"choices": [{"delta": {"content": "next batch"}}],
+                     "usage": {"completion_tokens": 25}}),
+            (13, {"choices": [], "usage": {"prompt_tokens": 1024, "completion_tokens": 25},
+                  "timings": {"prompt_ms": 2, "predicted_per_second": 200}}),
+        ]
+        for engine in ("openai", "vllm", "sglang", "llama.cpp"):
+            with self.subTest(engine=engine):
+                result, _ = self.simulate(engine, frames)
+                row = benchmark.request_record(Sample("a", "code", "test", "demo"), "test", result,
+                                               TokenCounter(None), "measure", 1)
+                self.assertEqual(row["decode_source"], "stream_token_counts")
+                self.assertEqual(row["decode_tps"], 80)
+                self.assertEqual(row["tpot_ms"], 12.5)
+                self.assertEqual(row["ttft_ms"], 1000)
+                self.assertEqual(row["input_ttft_tps"], 1024)
+
+    def test_decode_without_server_counts_never_assumes_a_single_first_token(self):
+        result, _ = self.simulate("auto", [
+            (12, {"choices": [{"delta": {"content": "first"}}]}),
+            (13, {"choices": [{"delta": {"content": "second"}}]}),
+            (14, {"choices": [], "usage": {"completion_tokens": 128}}),
+        ], origin=None)
+        count, source = benchmark.decode_tokens(result, 128, "server_usage", TokenCounter(None))
+        self.assertIsNone(count)
+        self.assertIsNone(source)
 
     def test_final_usage_and_local_estimates_are_never_assigned_to_events(self):
         result, _ = self.simulate("auto", [
@@ -100,6 +146,37 @@ class EventAccountingTests(unittest.TestCase):
         ])
         self.assertEqual(result.output_events, stream((4, None), (5, None))["output_events"])
         self.assertEqual(result.completion_tokens, 8)
+
+    def test_local_estimate_counts_only_streamed_text_after_first_arrival(self):
+        result, _ = self.simulate("openai", [
+            (11, {"choices": [{"delta": {"content": "first batch"}}]}),
+            (12, {"choices": [{"delta": {"content": " two tokens"}}]}),
+            (13, {"choices": [], "usage": {"completion_tokens": 104,
+                                          "completion_tokens_details": {"reasoning_tokens": 100}}}),
+        ])
+        class WordCounter:
+            tokenizer = True
+
+            def count(self, text):
+                return len(text.split())
+
+        row = benchmark.request_record(Sample("a", "code", "test", "demo"), "test", result,
+                                       WordCounter(), "measure", 1)
+        self.assertEqual(row["completion_tokens"], 104)
+        self.assertEqual(row["decode_tps"], 2)
+        self.assertIn("retokenized", row["decode_source"])
+        self.assertEqual([event["tokens"] for event in result.output_events], [None, None])
+
+    def test_partial_usage_is_never_a_final_total(self):
+        for ids, expected in (([2, 3, 4], 5), (None, None)):
+            result, _ = self.simulate("openai", [
+                (11, {"choices": [{"delta": {"content": "a"}}], "usage": {"completion_tokens": 2}}),
+                (12, {"choices": [{"delta": {"content": "b"}, "token_ids": ids}]}),
+            ])
+            row = benchmark.request_record(Sample("a", "code", "test", "demo"), "test", result,
+                                           TokenCounter(None), "measure", 1)
+            self.assertEqual(row["completion_tokens"], expected)
+            self.assertEqual(row["decode_tps"], 3 if ids else None)
 
     def test_metadata_only_does_not_create_or_inflate_output(self):
         result, _ = self.simulate("vllm", [
@@ -143,7 +220,7 @@ class RoundAggregationTests(unittest.TestCase):
         args = cli.parser().parse_args(["run", "--requests", "6", "--concurrency", "2"])
         items = [(Sample(str(i), "prose", str(i), "demo"), str(i)) for i in range(6)]
 
-        def fake_request(endpoint, api_path, model, prompt, *args, event_origin, engine):
+        def fake_request(endpoint, api_path, model, prompt, *args, event_origin, engine, exact_tg):
             if event_origin is None:
                 return api.Completion(completion_tokens=999)
             self.assertEqual(event_origin, 100)
@@ -156,7 +233,7 @@ class RoundAggregationTests(unittest.TestCase):
 
         with patch.object(benchmark, "complete", side_effect=fake_request), \
                 patch.object(benchmark, "perf_counter", side_effect=[100, 125]):
-            rows, summary = benchmark.execute_group(None, "/v1", None, None, "test", items[:1], items,
+            rows, summary = benchmark.execute_group(None, "/v1", "test", items[:1], items,
                                                     TokenCounter(None), args, "server")
         self.assertNotIn("round", rows[0])
         self.assertEqual([row["round"] for row in rows[1:]], [1, 1, 2, 2, 3, 3])
