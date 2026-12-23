@@ -242,7 +242,7 @@ def run_benchmark(args, *, from_menu=False):
 
             trial_rows, result = execute_group(endpoint, api, metrics, metrics_path, model,
                                                warm, measured, counter, args, cache_policy,
-                                               progress if progress_enabled else None)
+                                               progress if progress_enabled else None, engine=engine)
             if progress_enabled:
                 speed = result["stats"]["decode_tps"]["mean"]
                 rate = f"  {speed:,.2f} tok/s" if speed is not None else ""

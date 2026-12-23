@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-from .report import cache_percent, computed_tokens, condition, is_estimate, load_run, model_title
+from .report import CONCURRENT_LABEL, cache_percent, computed_tokens, condition, is_estimate, load_run, model_title
 
 
 METRICS = (
@@ -19,6 +19,15 @@ METRICS = (
     ("TTFT", "ttft_ms", "ms"),
     ("Total", "output_tps", "tok/s"),
 )
+CONCURRENT_METRICS = METRICS + (("Concurrent Decode", "concurrent_decode_tps", "tok/s"),)
+
+
+def run_metrics(run):
+    if "concurrent_decode_tps" in run["groups"][0]["stats"]:
+        return CONCURRENT_METRICS
+    return METRICS
+
+
 COLORS = {
     "title": "1;97", "muted": "38;2;149;164;184", "accent": "1;38;2;77;224;215",
     "ok": "1;92", "warn": "93", "selected": "1;30;106", "blue": "38;2;117;145;255",
@@ -126,6 +135,18 @@ class Screen:
         else:
             lines.extend([f"  Decode   {metric_text(group, 'decode_tps')} tok/s",
                           f"  Prefill  {speed}", f"  TTFT     {metric_text(group, 'ttft_ms')} ms"])
+        if "concurrent_decode_tps" in stats:
+            value = metric_text(group, "concurrent_decode_tps", spread=True)
+            valid = stats["concurrent_decode_tps"]["count"]
+            rounds = len(group.get("concurrent_decode_rounds", []))
+            label = f"  {CONCURRENT_LABEL}  {value}"
+            if len(label) > self.width:
+                lines.append(self.ink("  " + CONCURRENT_LABEL, "accent"))
+                label = "  " + value
+            coverage = f"   {valid}/{rounds} rounds"
+            if rounds and len(label + coverage) <= self.width:
+                label += coverage
+            lines.append(self.ink(label, "accent"))
         if not compact:
             timing = (f"Total {number(group['output_tps'])} tok/s   ·   TPOT {number(stats['tpot_ms']['mean'])} ms"
                       f"   ·   E2E {number(stats['e2e_ms']['mean'], 1)} ms")
@@ -145,28 +166,30 @@ class Screen:
         groups = run["groups"]
         active = groups[selected]
         lines = self.header(run, position)
-        name, key, unit = METRICS[metric]
+        metrics = run_metrics(run)
+        name, key, unit = metrics[metric]
         if key == "prefill_tps" and all(metric_value(g, key) is None for g in groups):
             key, unit = "prefill_ms", "ms"
         tabs = []
-        for i, (title, _, _) in enumerate(METRICS):
+        for i, (title, _, _) in enumerate(metrics):
             text = f" {i + 1} {title} "
             if i == metric:
                 text = self.ink(text, "selected") if self.color else "[" + text.strip() + "]"
             tabs.append(text)
-        if self.width >= 60:
+        if self.width >= (74 if len(metrics) > 4 else 60):
             lines.append(" ".join(tabs) + self.ink(f"   {unit}", "muted"))
         else:
-            lines.append(f" {metric + 1}/4  {name}  ({unit})")
+            lines.append(f" {metric + 1}/{len(metrics)}  {name}  ({unit})")
         values = [metric_value(group, key) for group in groups]
         peak = max((value for value in values if value is not None), default=0)
         if height >= 25:
             lines.append("")
-        # A single workload has no peers to compare, so show its four metrics instead.
+        # A single workload has no peers to compare.
         if len(groups) == 1:
-            lines.append("  " + self.ink(f"{name}   {metric_text(active, key, spread=True)} {unit}", "accent"))
+            summary = f"  {name}   {metric_text(active, key, spread=True)} {unit}"
+            lines.append(self.ink(fit(summary, self.width), "accent"))
         else:
-            visible = min(len(groups), max(1, height - 15))
+            visible = min(len(groups), max(1, height - 11 - len(metrics)))
             start = max(0, min(selected - visible // 2, len(groups) - visible))
             for i in range(start, start + visible):
                 group = groups[i]
@@ -195,7 +218,7 @@ class Screen:
             help_line = "↑↓ Select   1-4 View   ←→ Runs   N New   Q Quit"
         else:
             help_line = "↑↓  1-4  ←→   N New   Q Quit"
-        lines.append(self.ink(help_line, "accent"))
+        lines.append(self.ink(help_line.replace("1-4", f"1-{len(metrics)}"), "accent"))
         return "\n".join(lines)
 
 
@@ -290,9 +313,11 @@ def browse(paths):
                 continue
             if key in ("up", "down", "j", "k"):
                 selected = (selected + (1 if key in ("down", "j") else -1)) % len(run["groups"])
-            elif key in ("1", "2", "3", "4"):
+            elif key in ("1", "2", "3", "4", "5") and int(key) <= len(run_metrics(run)):
                 metric = int(key) - 1
             elif key in ("left", "right", "h", "l"):
                 current = (current + (1 if key in ("left", "h") else -1)) % len(paths)
                 run = load_run(paths[current])
+                if metric >= len(run_metrics(run)):
+                    metric = 0
                 selected = 0

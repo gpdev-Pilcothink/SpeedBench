@@ -165,13 +165,45 @@ def engine_prefill(before, after, succeeded, engine):
     return None
 
 
+def summarize_values(values):
+    return {"mean": statistics.mean(values) if values else None,
+            "stdev": statistics.stdev(values) if len(values) >= 2 else None, "count": len(values)}
+
+
+def concurrent_round(rows):
+    """Count token arrivals in (latest first output, earliest last output]."""
+    result = {"round": rows[0]["round"], "requests": len(rows), "start_s": None,
+              "end_s": None, "tokens": None, "tps": None}
+    if any(row["error"] is not None for row in rows):
+        return {**result, "reason": "request_failed"}
+    if len(rows) < 2:
+        return {**result, "reason": "single_request"}
+    streams = [row["output_events"] for row in rows]
+    if not all(streams):
+        return {**result, "reason": "missing_output"}
+
+    start = max(events[0]["received_s"] for events in streams)
+    end = min(events[-1]["received_s"] for events in streams)
+    result.update(start_s=start, end_s=end)
+    if end <= start:
+        return {**result, "reason": "no_overlap"}
+
+    total = 0
+    for events in streams:
+        for event in events:
+            if start < event["received_s"] <= end:
+                if event["tokens"] is None:
+                    return {**result, "reason": "unknown_token_count"}
+                total += event["tokens"]
+    return {**result, "tokens": total, "tps": total / (end - start)}
+
+
 def summarize(rows, duration, prefill):
     successful = [row for row in rows if row["error"] is None]
     stats = {}
     for name in STATS:
         values = [row[name] for row in successful if row[name] is not None]
-        stats[name] = {"mean": statistics.mean(values) if values else None,
-                       "stdev": statistics.stdev(values) if len(values) >= 2 else None, "count": len(values)}
+        stats[name] = summarize_values(values)
     computed = [row["prefill_tokens"] for row in successful if row["prefill_tokens"] is not None]
     computed_mean = statistics.mean(computed) if computed and len(computed) == len(successful) else None
     if prefill and not stats["prefill_ms"]["count"]:
@@ -196,9 +228,10 @@ def summarize(rows, duration, prefill):
 
 
 def execute_group(endpoint, api, metrics_endpoint, metrics_path, model, warm, measured, counter, args,
-                  cache_policy, progress=None):
-    def trial(item):
-        return complete(endpoint, api, model, item[1], args.max_output_tokens, args.temperature, cache_policy)
+                  cache_policy, progress=None, *, engine=None):
+    def trial(item, origin=None):
+        return complete(endpoint, api, model, item[1], args.max_output_tokens, args.temperature, cache_policy,
+                        event_origin=origin, engine=engine or args.engine)
 
     warm_rows = []
     for index, item in enumerate(warm, 1):
@@ -208,9 +241,14 @@ def execute_group(endpoint, api, metrics_endpoint, metrics_path, model, warm, me
     if progress:
         progress("Measure", 0, len(measured))
     before = metric_snapshot(metrics_endpoint, metrics_path, model) if metrics_endpoint else None
-    with ThreadPoolExecutor(max_workers=min(args.concurrency, len(measured))) as pool:
+    width = min(args.concurrency, len(measured))
+    concurrent = width >= 2
+    with ThreadPoolExecutor(max_workers=width) as pool:
         started = perf_counter()
-        futures = [pool.submit(trial, item) for item in measured]
+        # Keep the pool continuously filled for Total. Rounds follow submission
+        # order, and only a real overlap of every stream qualifies for a rate.
+        origin = started if concurrent else None
+        futures = [pool.submit(trial, item, origin) for item in measured]
         if progress:
             for done, _ in enumerate(as_completed(futures), 1):
                 if done < len(futures):
@@ -222,5 +260,13 @@ def execute_group(endpoint, api, metrics_endpoint, metrics_path, model, warm, me
             for index, (item, completion) in enumerate(zip(measured, completions), 1)]
     prefill = engine_prefill(before, after, sum(row["error"] is None for row in rows), args.engine)
     summary = summarize(rows, duration, prefill)
+    if concurrent:
+        for index, (row, completion) in enumerate(zip(rows, completions)):
+            row["round"] = index // width + 1
+            row["output_events"] = completion.output_events
+        rounds = [concurrent_round(rows[i:i + width]) for i in range(0, len(rows), width)]
+        summary["concurrent_decode_rounds"] = rounds
+        rates = [item["tps"] for item in rounds if item["tps"] is not None]
+        summary["stats"]["concurrent_decode_tps"] = summarize_values(rates)
     summary["warmup_sha256"] = hashlib.sha256(json.dumps([row["prompt_sha256"] for row in warm_rows]).encode()).hexdigest()
     return warm_rows + rows, summary

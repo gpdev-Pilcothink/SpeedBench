@@ -7,7 +7,7 @@ import ipaddress
 import json
 import ssl
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from queue import Empty, SimpleQueue
 from time import perf_counter
 from urllib.parse import urlsplit
@@ -174,10 +174,33 @@ class Completion:
     prefill_tokens: int | None = None
     server_decode_tps: float | None = None
     error: str | None = None
+    output_events: list[dict] = field(default_factory=list)
+
+
+def event_counts(choice, delta, cumulative, previous):
+    """Return this output's exact token increment and the new cumulative count."""
+    ids = choice.get("token_ids")
+    if ids is None:
+        ids = delta.get("token_ids")
+    direct = None
+    if isinstance(ids, list) and ids and all(token_count(i) is not None for i in ids):
+        direct = len(ids)
+
+    if cumulative is not None and previous is not None:
+        increment = cumulative - previous
+        if increment <= 0 or (direct is not None and direct != increment):
+            return None, None
+        return increment, cumulative
+    if direct is not None and previous is not None:
+        return direct, previous + direct
+    # A later counter can re-establish the baseline, but cannot locate missing
+    # tokens in time. Never assign a gap's entire increase to the latest event.
+    return direct, cumulative
 
 
 def complete(endpoint: Endpoint, api: str, model: str, prompt: str, output_tokens: int,
-             temperature: float, cache_policy: str = "server") -> Completion:
+             temperature: float, cache_policy: str = "server", *,
+             event_origin: float | None = None, engine: str = "auto") -> Completion:
     payload = {
         "model": model, "messages": [{"role": "user", "content": prompt}],
         "stream": True, "stream_options": {"include_usage": True},
@@ -187,15 +210,22 @@ def complete(endpoint: Endpoint, api: str, model: str, prompt: str, output_token
         payload["cache_salt"] = uuid4().hex
     elif cache_policy == "no-cache-prompt":
         payload["cache_prompt"] = False
+    if event_origin is not None:
+        if engine in ("vllm", "sglang"):
+            payload["stream_options"]["continuous_usage_stats"] = True
+        elif engine == "llama.cpp":
+            payload["timings_per_token"] = True
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     result = Completion()
     content, thoughts = [], []
+    previous_tokens = 0
     started = perf_counter()
     done = False
     try:
         with endpoint.open("POST", api + "/chat/completions", body, accept="text/event-stream") as response:
             for data in sse_events(response, started + endpoint.timeout):
-                observed = (perf_counter() - started) * 1000
+                received = perf_counter()
+                observed = (received - started) * 1000
                 if data.strip() == b"[DONE]":
                     done = True
                     # Consume the HTTP terminator so the next request can reuse this connection.
@@ -231,14 +261,12 @@ def complete(endpoint: Endpoint, api: str, model: str, prompt: str, output_token
                         if value is not None:
                             setattr(result, attr, value)
                 choices = event.get("choices")
-                if not choices or not isinstance(choices, list) or not isinstance(choices[0], dict):
-                    continue
-                choice = choices[0]
+                choice = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
                 if isinstance(choice.get("finish_reason"), str):
                     result.finish_reason = choice["finish_reason"]
                 delta = choice.get("delta")
                 if not isinstance(delta, dict):
-                    continue
+                    delta = {}
                 text = delta.get("content")
                 thought = delta.get("reasoning_content") or delta.get("reasoning")
                 text = text if isinstance(text, str) else ""
@@ -249,6 +277,16 @@ def complete(endpoint: Endpoint, api: str, model: str, prompt: str, output_token
                         result.ttfo_ms = observed
                 if thought:
                     thoughts.append(thought)
+                if event_origin is not None:
+                    cumulative = token_count(usage.get("completion_tokens")) if isinstance(usage, dict) else None
+                    if cumulative is None and isinstance(timings, dict):
+                        cumulative = token_count(timings.get("predicted_n"))
+                    if text or thought:
+                        tokens, previous_tokens = event_counts(choice, delta, cumulative, previous_tokens)
+                        result.output_events.append({"received_s": received - event_origin, "tokens": tokens})
+                    elif cumulative is not None:
+                        # Metadata can advance a counter, but is never an output arrival.
+                        previous_tokens = cumulative
                 if text or thought:
                     if result.ttft_ms is None:
                         result.ttft_ms = observed

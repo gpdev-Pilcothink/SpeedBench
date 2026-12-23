@@ -62,7 +62,10 @@ class FakeEndpoint(BaseHTTPRequestHandler):
         events = [b': comment\r\n\r\n', self.event({"choices": [{"delta": {"role": "assistant", "content": ""}}]})]
         events.append(self.event({"choices": [{"delta": {"content": fragments[0]}}],
                                   "usage": {"prompt_tokens": 1019, "completion_tokens": 2}}))
-        events.append(self.event({"choices": [{"delta": {"content": fragments[1]}}]}))
+        second = {"choices": [{"delta": {"content": fragments[1]}}]}
+        if self.server.mode == "continuous" and payload["stream_options"].get("continuous_usage_stats"):
+            second["usage"] = {"prompt_tokens": 1019, "completion_tokens": 4}
+        events.append(self.event(second))
         if self.server.mode != "broken":
             events.append(self.event({"choices": [{"delta": {}, "finish_reason": "length"}]}))
             final = {"choices": [], "usage": {"prompt_tokens": 1019, "completion_tokens": 4}}
@@ -73,9 +76,11 @@ class FakeEndpoint(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Content-Length", str(sum(map(len, events))))
         self.end_headers()
-        for event in events:
+        for index, event in enumerate(events):
             self.wfile.write(event)
             self.wfile.flush()
+            if self.server.mode == "continuous" and index == 2:
+                self.server.first_outputs.wait(timeout=3)
             time.sleep(0.004)
 
     @staticmethod
@@ -112,6 +117,7 @@ class SpeedBenchCLI(unittest.TestCase):
         self.assertIn("Discovered model: mock-model", result.stderr)
         self.assertEqual(self.server.gets.count("/gateway/v1/models"), 1)
         self.assertEqual(len(self.server.posts), 4)
+        self.assertTrue(all("continuous_usage_stats" not in p["stream_options"] for p in self.server.posts))
         self.assertTrue(all(p["model"] == "mock-model" and p["max_tokens"] == 128 for p in self.server.posts))
         self.assertEqual(len({p["cache_salt"] for p in self.server.posts}), 4)
         digest = json.loads((output / "report.json").read_text(encoding="utf-8"))
@@ -127,6 +133,8 @@ class SpeedBenchCLI(unittest.TestCase):
         self.assertEqual({path.name for path in output.iterdir()},
                          {"report.json", "requests.jsonl", "summary.csv", "summary.md"})
         self.assertNotIn("url", digest)
+        self.assertNotIn("concurrent_decode_tps", stats)
+        self.assertNotIn("Concurrent Decode", result.stdout)
         self.assertNotIn("|", result.stdout)
         self.assertIn("mock-model", result.stdout)
         for path in output.iterdir():
@@ -240,6 +248,43 @@ class SpeedBenchCLI(unittest.TestCase):
         report = json.loads((output / "report.json").read_text(encoding="utf-8"))
         self.assertEqual(report["groups"][0]["success"], 0)
         self.assertIn("without [DONE]", result.stderr)
+        self.assertIn("Concurrent Decode (tok/s)  N/A", result.stdout)
+
+    def test_concurrent_reports_and_single_request_visibility(self):
+        self.server.mode = "continuous"
+        self.server.first_outputs = threading.Barrier(2)
+        result, output = self.run_cli("multi", "--warmup", 0, "--requests", 4, "--concurrency", 2)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Concurrent Decode (tok/s)", result.stdout)
+        group = report.load_run(output)["groups"][0]
+        rounds = group["concurrent_decode_rounds"]
+        self.assertEqual(group["stats"]["concurrent_decode_tps"]["count"], 2)
+        self.assertEqual(len(rounds), 2)
+        rows = [json.loads(line) for line in (output / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
+        for item in rounds:
+            streams = [row["output_events"] for row in rows if row["round"] == item["round"]]
+            self.assertEqual(len(streams), 2)
+            start = max(s[0]["received_s"] for s in streams)
+            end = min(s[-1]["received_s"] for s in streams)
+            total = sum(e["tokens"] for s in streams for e in s if start < e["received_s"] <= end)
+            self.assertAlmostEqual(item["tps"], total / (end - start))
+        self.server.mode = "vllm"
+        result, single = self.run_cli("one", "--requests", 1, "--concurrency", 2)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("Concurrent Decode", result.stdout)
+        comparison = self.invoke("compare", single, output, "--format", "markdown")
+        self.assertEqual(comparison.returncode, 0, comparison.stderr)
+        self.assertIn("Concurrent Decode (tok/s)", comparison.stdout)
+        self.assertEqual(len({line.count("|") for line in comparison.stdout.splitlines()}), 1)
+
+    def test_missing_event_counts_preserve_decode_and_total(self):
+        result, output = self.run_cli("partial", "--requests", 2, "--concurrency", 2)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        group = report.load_run(output)["groups"][0]
+        self.assertEqual(group["stats"]["decode_tps"]["count"], 2)
+        self.assertGreater(group["output_tps"], 0)
+        self.assertIsNone(group["stats"]["concurrent_decode_tps"]["mean"])
+        self.assertIn("Concurrent Decode (tok/s)  N/A", result.stdout)
 
 
 class SourceAndMetricsTests(unittest.TestCase):

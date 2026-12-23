@@ -18,6 +18,7 @@ The viewer opens the latest saved result in `runs/`. It reads local files only. 
 | --- | --- |
 | ↑ / ↓ | Select a workload and see its timing and token counts |
 | 1 / 2 / 3 / 4 | Switch between Decode, Prefill, TTFT, and Total |
+| 5 | Show Concurrent Decode for workloads with at least two concurrent requests |
 | ← / → | Browse older and newer runs |
 | N | Start a new benchmark |
 | Q | Return to the command prompt |
@@ -66,6 +67,22 @@ speedbench report runs/c4
 ```
 
 `compare` flags differences in benchmark conditions, including concurrency. For cross-engine comparisons under the same load, use matching condition IDs and the same data pack. Record model revision, quantization, hardware, reasoning settings, and speculative decoding configuration alongside your results.
+
+### Concurrent Decode (tok/s)
+
+```console
+speedbench run --concurrency 2 --requests 6
+```
+
+This measures six requests in three pairs. Press **5** to view the combined token rate while every stream in a pair is producing output. The worker pool keeps filling free slots as usual. SpeedBench groups measured requests in submission order, up to `--concurrency` per round. Warmups stay outside the measurement. A final group of one contributes to Decode and Total only.
+
+For each round, **S** is the latest first output and **E** is the earliest last output. SpeedBench sums the tokens received during **S < arrival ≤ E** across all requests and divides by **E − S** in seconds. For streams spanning 1–11 s and 3–9 s, a batch received at 3 s is excluded and a batch received at 9 s is included. If 12 tokens arrived in that window, the rate is 2 tok/s.
+
+SpeedBench timestamps non-empty reasoning and answer events on one monotonic clock. It reads per-event token IDs when supplied or takes differences of cumulative server counters. For concurrent measurements it requests continuous usage from vLLM and SGLang, or per-token timings from llama.cpp. If automatic detection is unavailable, specify `--engine`. The new metric never estimates tokens from text lengths, event counts, or final usage totals.
+
+A failed request, missing in-window token count, or empty overlap makes the round unavailable. The display shows the unweighted mean of valid round rates and their sample standard deviation when at least two are valid. With no valid rounds the result is `N/A`. Older reports without event data also show `N/A` for this metric.
+
+For concurrent workloads, `requests.jsonl` includes a round number and `output_events` with `received_s` relative to the start of the workload and `tokens` (null if unknown). `report.json` stores bounds, token totals, rates, and any exclusion reasons in `concurrent_decode_rounds`. The summary statistics are in `stats.concurrent_decode_tps`.
 
 ## Data used by each workload
 

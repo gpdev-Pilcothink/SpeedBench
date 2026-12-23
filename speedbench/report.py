@@ -11,6 +11,7 @@ from pathlib import Path
 
 COLUMNS = ("Model", "Workload", "Condition", "OK", "In tok", "Out tok", "Prefill ms",
            "Prefill tok/s", "TTFT ms", "Decode tok/s", "TPOT ms", "Total tok/s", "E2E ms", "Checks")
+CONCURRENT_LABEL = "Concurrent Decode (tok/s)"
 
 
 def display_name(value):
@@ -98,8 +99,21 @@ def markdown(runs):
         safe = [str(value).replace("\n", " ").replace("\r", " ").replace("|", r"\|") for value in values]
         return "| " + " | ".join(safe) + " |"
 
-    return "\n".join([row(COLUMNS), row(["---"] * len(COLUMNS))] +
-                     [row(cells(run, group)) for run in runs for group in run["groups"]]) + "\n"
+    concurrent = any("concurrent_decode_tps" in g["stats"] for run in runs for g in run["groups"])
+    columns = list(COLUMNS)
+    position = columns.index("Decode tok/s") + 1
+    if concurrent:
+        columns.insert(position, CONCURRENT_LABEL)
+    lines = [row(columns), row(["---"] * len(columns))]
+    for run in runs:
+        for group in run["groups"]:
+            values = cells(run, group)
+            if concurrent:
+                stats = group["stats"]
+                value = fmt_stat(stats, "concurrent_decode_tps") if "concurrent_decode_tps" in stats else "—"
+                values.insert(position, value)
+            lines.append(row(values))
+    return "\n".join(lines) + "\n"
 
 
 def write_run(directory: Path, run, rows):
@@ -111,7 +125,8 @@ def write_run(directory: Path, run, rows):
             file.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
     columns = ["model", "run", "workload", "condition", "success", "requests", "output_tps",
                "prefill_source", "computed_prompt_tokens", "cache_percent"]
-    columns += [f"{name}_{field}" for name in run["groups"][0]["stats"] for field in ("mean", "stdev", "count")]
+    metrics = dict.fromkeys(name for group in run["groups"] for name in group["stats"])
+    columns += [f"{name}_{field}" for name in metrics for field in ("mean", "stdev", "count")]
     with (directory / "summary.csv").open("w", encoding="utf-8", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=columns)
         writer.writeheader()
@@ -135,4 +150,9 @@ def load_run(path):
         run = json.load(file)
     if not isinstance(run, dict) or run.get("schema_version") != 1 or not run.get("groups"):
         raise ValueError(f"Unsupported or empty SpeedBench report: {path}")
+    # Older runs only contain per-request averages. They cannot reconstruct a window.
+    if run["settings"]["concurrency"] >= 2:
+        for group in run["groups"]:
+            if group["requests"] >= 2 and "concurrent_decode_tps" not in group["stats"]:
+                group["stats"]["concurrent_decode_tps"] = {"mean": None, "stdev": None, "count": 0}
     return run
