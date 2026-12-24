@@ -108,6 +108,8 @@ def condition(run, group):
         values.append(run["settings"]["prefill_method"])
     if run["settings"].get("mode") == "hard":
         values.append("hard")
+    if policy := settings.get("decode_policy"):
+        values.extend((policy, run.get("prompt_sizing")))
     if policy := run["settings"].get("input_policy"):
         values.extend((policy, group.get("input_sizing", {}).get("method")))
     return hashlib.sha256(json.dumps(values).encode()).hexdigest()[:10]

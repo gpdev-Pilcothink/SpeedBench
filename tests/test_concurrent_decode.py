@@ -410,7 +410,7 @@ class RoundAggregationTests(unittest.TestCase):
                 return api.Completion(prompt_tokens=3, ttfr_ms=100, completion_tokens=1)
             if prompt in ("6", "7"):
                 self.assertIsNone(event_origin)
-                self.assertEqual(args[0], 128)
+                self.assertEqual(args[0], 256)
                 load_finished.add(prompt)
                 return api.Completion(prompt_tokens=1024, ttfr_ms=9999, completion_tokens=128, elapsed_ms=99999)
             self.assertEqual(load_finished, {"6", "7"})

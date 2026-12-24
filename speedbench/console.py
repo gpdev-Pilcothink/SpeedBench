@@ -420,6 +420,12 @@ class Screen:
             lines.append(self.ink(label, "accent"))
         if "server_usage:first_event_assumed_one" in group["decode_sources"]:
             lines.append(self.ink(fit("  Legacy estimate · assumed one token in the first event", self.width), "warn"))
+        elif "o200k_base:reference_only" in group["decode_sources"]:
+            optional.append(len(lines))
+            lines.append(self.ink(fit("  Decode · o200k_base reference tokens only · no server total", self.width), "warn"))
+        elif "server_usage:first_batch_o200k_share" in group["decode_sources"]:
+            optional.append(len(lines))
+            lines.append(self.ink(fit("  Decode · first batch estimated with o200k_base", self.width), "muted"))
         elif "server_usage:first_batch_byte_share" in group["decode_sources"]:
             optional.append(len(lines))
             lines.append(self.ink(fit("  Decode · first batch estimated from its share of output bytes", self.width), "muted"))

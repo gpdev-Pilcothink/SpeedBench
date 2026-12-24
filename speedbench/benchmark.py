@@ -18,6 +18,7 @@ from .api import EndpointError, complete, count_chat_input, token_count
 from .control import RequestPool
 from .corpus import MAX_CONTEXT
 from .ring import PromptPlan
+from .tokenization import reference_count
 from .workloads import Sample
 
 
@@ -86,9 +87,7 @@ def decode_tokens(result, output_tokens, output_source, counter):
             return None, None
         if all(n is not None for n in increments):
             return sum(increments), "stream_token_counts"
-    if output_tokens is None:
-        return None, None
-    if result.first_usage_tokens and output_source == "server_usage":
+    if output_tokens is not None and result.first_usage_tokens and output_source == "server_usage":
         first = result.first_usage_tokens
         method = "first_event_usage"
     elif counter.tokenizer is not None:
@@ -98,18 +97,26 @@ def decode_tokens(result, output_tokens, output_source, counter):
         output_source = "retokenized_stream_text"
         first = counter.count(result.first_chunk)
         method = "retokenized_first_event"
-    elif (output_source == "server_usage" and result.output_events
-          and all(event["tokens"] is None for event in result.output_events)):
-        # Final usage gives a total but no first-batch count. Estimate its
-        # share from this response only. Never assign estimates to events.
-        if result.reasoning_tokens and (not result.reasoning or result.reasoning_tokens > output_tokens):
+    elif result.output_events and all(event["tokens"] is None for event in result.output_events):
+        # The reference encoding estimates a share, not the target model's token count.
+        # Count the entire stream once so a server's chunk boundaries cannot change it.
+        full = result.reasoning + result.text
+        if not full or not result.first_chunk or (result.reasoning_tokens and not result.reasoning):
             return None, None
-        size = len((result.reasoning + result.text).encode("utf-8"))
-        initial = len(result.first_chunk.encode("utf-8"))
-        if not (1 < output_tokens <= size and 0 < initial < size):
+        if output_tokens is not None and (output_tokens <= 1 or output_tokens > len(full.encode("utf-8"))
+                                          or (result.reasoning_tokens or 0) > output_tokens):
+            return None, None
+        size, initial = reference_count(full), reference_count(result.first_chunk)
+        if not 0 < initial < size:
+            return None, None
+        if output_tokens is None:
+            return size - initial, "o200k_base:reference_only"
+        if output_source != "server_usage":
             return None, None
         first = output_tokens * initial / size
-        method = "first_batch_byte_share"
+        if not 1 <= first <= output_tokens - 1:
+            return None, None
+        method = "first_batch_o200k_share"
     else:
         return None, None
     if not 0 < first < output_tokens:

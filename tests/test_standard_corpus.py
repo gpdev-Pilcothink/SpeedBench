@@ -34,17 +34,17 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual(corpus.MAX_CONTEXT, 1_048_576)
         self.assertEqual(corpus.MAX_PACK, 1_363_148)
         self.assertEqual(corpus.capacity(1024 + 128), 1498)
-        self.assertEqual(corpus.capacity(2048 + 128), 2829)
+        self.assertEqual(corpus.capacity(2048 + 256), 2995)
         for cmd in (["run"], ["run", "--hard"], ["prepare-data"], ["prepare-data", "--hard"]):
             args = cli.parser().parse_args(cmd)
-            self.assertEqual((args.input_tokens, args.max_output_tokens), (2048, 128))
+            self.assertEqual((args.input_tokens, args.max_output_tokens), (2048, 256))
         self.assertEqual(cli.parser().parse_args(["run", "--input-tokens", "1024"]).input_tokens, 1024)
         self.assertEqual(corpus.capacity(131072), 170394)
         self.assertEqual(corpus.capacity(2_000_000), 1_363_148)
-        cli.check_context(1_048_448, 128)
+        cli.check_context(1_048_320, 256)
         with self.assertRaisesRegex(ValueError, "exceeded by 1"):
-            cli.check_context(1_048_449, 128)
-        cli.check_context(1_047_424, 128, hard=True)
+            cli.check_context(1_048_321, 256)
+        cli.check_context(1_047_296, 256, hard=True)
         cli.check_context(1, 1_047_551, hard=True)
         cli.check_context(947_552, 100_000, hard=True)
         with self.assertRaisesRegex(ValueError, "exceeded by 1"):
@@ -60,9 +60,24 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual(sum(map(data.byte_limit, data.LANGUAGES)), 20_000_000)
         self.assertEqual(set(data.LANGUAGES), {"en", "ko", "zh", "ja"})
 
+    def test_output_floor_and_combined_budget_before_network(self):
+        for hard, maximum in [(False, 1_048_576), (True, 1_047_552)]:
+            with self.assertRaisesRegex(ValueError, "at least 32"):
+                cli.check_context(2048, 31, hard=hard)
+            cli.check_context(maximum - 32, 32, hard=hard)
+            with self.assertRaisesRegex(ValueError, "exceeded by 1"):
+                cli.check_context(maximum - 31, 32, hard=hard)
+        with patch.object(cli, "get_address") as address, patch.object(cli, "prepare_checks") as checks, \
+                patch.object(cli, "public_sources") as sources, patch("builtins.print"):
+            for command in ("run", "prepare-data"):
+                self.assertEqual(cli.main([command, "--hard", "--max-output-tokens", "31"]), 1)
+            address.assert_not_called()
+            checks.assert_not_called()
+            sources.assert_not_called()
+
     def test_prepare_data_enforces_limit_before_source_requests(self):
         with patch.object(cli, "public_sources") as download, patch("builtins.print"):
-            for flags in (["--input-tokens", "1048449"], ["--hard", "--input-tokens", "1047425"]):
+            for flags in (["--input-tokens", "1048321"], ["--hard", "--input-tokens", "1047297"]):
                 self.assertEqual(cli.main(["prepare-data", *flags]), 1)
             download.assert_not_called()
 
@@ -182,7 +197,7 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual(draws[:3], HardRing(mixed, counter).prepare(3, 0, 2048, 123))
 
     def test_single_million_context_uses_only_selected_original(self):
-        args = cli.parser().parse_args(["run", "--workload", "literature", "--input-tokens", "999872"])
+        args = cli.parser().parse_args(["run", "--workload", "literature", "--input-tokens", "999744"])
         texts = [str(i) for i in range(1200)]
         tokenizer = MagicMock(tokenizer=None)
         tokenizer.count.return_value = 1000
@@ -273,7 +288,7 @@ class RingTests(unittest.TestCase):
         for source, kind in ((whole, "whole"), (first, "dummy")):
             texts = [source, following]
             pack = corpus.Corpus("prose", texts, list(map(len, texts)))
-            ring = StandardRing(pack, "prose", 17, context=2176)
+            ring = StandardRing(pack, "prose", 17, context=2304)
             with patch.object(ring.pool_rng, "randrange", return_value=0):
                 ring._window()
             prompt, records, heading, piece = ring._fit(0, label, 2048, count)
@@ -301,7 +316,7 @@ class RingTests(unittest.TestCase):
                 if task == "json":
                     body = json.dumps({"title": body}, ensure_ascii=False)
                 pack = corpus.Corpus(task, [body], [len(body)])
-                ring = StandardRing(pack, task, 44, context=2176)
+                ring = StandardRing(pack, task, 44, context=2304)
                 sample, plan = ring.prepare(1, 0, 2048, 44, count, compact=True)[0]
                 prompt = plan.render()
                 extracted = prompt.split("<source_data>\n", 1)[1].split("\n</source_data>", 1)[0]
@@ -329,7 +344,7 @@ class RingTests(unittest.TestCase):
                 return json.dumps({"type": "object", "title": body}) if task == "json" else body
             texts = [sample_text(i) for i in range(10)]
             pack = corpus.Corpus(task, texts, list(map(len, texts)))
-            ring = StandardRing(pack, task, 18, context=2176)
+            ring = StandardRing(pack, task, 18, context=2304)
             sample, plan = ring.prepare(1, 0, 2048, 18, count, compact=True)[0]
             prompt = plan.render()
             self.assertEqual(count(prompt), 2048)

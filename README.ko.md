@@ -11,9 +11,11 @@
 > [!WARNING]
 > **컨텍스트가 16,384토큰 이상이면 Standard 8개 분야 전체 측정에 매우 오랜 시간이 걸릴 수 있습니다.** 장문 컨텍스트에서 프리필과 디코딩 속도를 확인하려면 **Hard 모드를 강력히 권장합니다.** 기본 설정에서 Standard 전체는 24건, Hard는 혼합 입력 3건을 측정합니다. 워밍업은 별도입니다.
 
-**분야별 디코딩 속도를 비교할 때는 Standard를 사용하세요.** 서버에서 Thinking을 켠 상태와 끈 상태를 각각 측정하고, 디코딩 속도와 Thinking 비율을 함께 비교하는 것을 권장합니다. 출력 상한 128토큰을 전부 추론에 쓰면 최종 답변이 보이지 않을 수 있습니다. [두 조건을 비교하는 방법](docs/usage.ko.md#thinking)
+**분야별 디코딩 속도를 비교할 때는 Standard를 사용하세요.** 서버에서 Thinking을 켠 상태와 끈 상태를 각각 측정하고, 디코딩 속도와 Thinking 비율을 함께 비교하는 것을 권장합니다. 출력 상한 256토큰을 전부 추론에 쓰면 최종 답변이 보이지 않을 수 있습니다. [두 조건을 비교하는 방법](docs/usage.ko.md#thinking)
 
 ## Windows EXE로 시작하기
+
+[Windows x64용 SpeedBench.exe 다운로드](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe) · [SHA-256 체크섬](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe.sha256) · [v1.0.0 릴리스 노트](https://github.com/gpdev-Pilcothink/SpeedBench/releases/tag/v1.0.0)
 
 `SpeedBench.exe`를 쓰기 가능한 폴더에 넣고 더블클릭합니다. Python 설치 없이 **N**으로 시작하고 서버 주소를 입력합니다. CMD에서 전체 측정과 PNG 저장을 한 번에 하려면 다음 명령을 실행하세요.
 
@@ -60,9 +62,11 @@ speedbench
 
 저장된 결과는 서버 없이 볼 수 있습니다. `--dataset demo --skip-checks`를 사용하면 공개 데이터 다운로드를 생략합니다. [입력 길이 확인](docs/README.ko.md#standard)과 12문항 검사에 추가 API 요금이 발생할 수 있습니다.
 
-**컨텍스트 한도**는 최대 출력을 포함해 1M(1,048,576토큰)입니다. 최대 출력이 128이면 Standard 입력은 최대 1,048,448토큰, 채팅 양식용 1,024토큰을 별도로 확보하는 Hard 입력은 최대 1,047,424토큰입니다. 서버 한도는 더 낮을 수 있습니다.
+**컨텍스트 한도**는 최대 출력을 포함해 1M(1,048,576토큰)입니다. 최대 출력이 256이면 Standard 입력은 최대 1,048,320토큰, 채팅 양식용 1,024토큰을 별도로 확보하는 Hard 입력은 최대 1,047,296토큰입니다. 서버 한도는 더 낮을 수 있습니다.
 
 **2,048은 기본 입력값입니다.** `--input-tokens`를 바꾸면 해당 길이에 맞춥니다. Standard 입력에는 태그와 지시문도 포함됩니다. [첫 지문이 길거나 다음 지문 일부만 필요한 경우를 그림으로 보기](docs/README.ko.md#input-fit)
+
+Hard에서 `--max-output-tokens`는 최소 32, 기본 256입니다. 모델은 더 일찍 답변을 마칠 수 있습니다. `--tokenizer`로 모델에 맞는 파일을 지정할 수 있습니다. 로컬 캐시에 없으면 `조직/모델` ID를 Hugging Face에 보내 토크나이저를 받습니다. 비공개 ID를 쓸 때는 `--no-download-tokenizer`로 끄세요. [토크나이저 선택 및 사용 조건](docs/usage.ko.md#tokenizer)
 
 <a name="licenses"></a>
 
@@ -86,7 +90,7 @@ SpeedBench는 실행할 때 지정한 행을 받아 질문 형식을 정리하�
 <details>
 <summary>Standard·Hard·자동화 실행 예시 펼치기</summary>
 
-Standard 전체 분야를 실행합니다. 기본 입력은 2,048토큰이며 출력은 최대 128토큰입니다.
+Standard 전체 분야를 실행합니다. 기본 입력은 2,048토큰이며 출력은 최대 256토큰입니다.
 
 ```console
 speedbench run --workload all
@@ -98,10 +102,10 @@ speedbench run --workload all
 speedbench run --workload code --requests 3 --concurrency 1 2 4 --png
 ```
 
-Hard에서 12문항 검사를 생략하고 장문 혼합 입력의 속도만 측정합니다. 로컬 입력 목표 130,944토큰과 출력 상한 128토큰을 합치면 131,072토큰입니다. 서버의 채팅 템플릿에 필요한 여유 공간도 확인하세요.
+Hard에서 12문항 검사를 생략하고 장문 혼합 입력의 속도만 측정합니다. 로컬 입력 목표 130,816토큰과 출력 상한 256토큰을 합치면 131,072토큰입니다. 서버의 채팅 템플릿에 필요한 여유 공간도 확인하세요.
 
 ```console
-speedbench run --hard --input-tokens 130944 --max-output-tokens 128 --concurrency 2 --skip-checks --png
+speedbench run --hard --input-tokens 130816 --max-output-tokens 256 --concurrency 2 --skip-checks --png
 ```
 
 자동화할 때는 `ENDPOINT`를 API 기본 주소로 바꿔 실행합니다.
@@ -120,7 +124,7 @@ speedbench run --url ENDPOINT --workload all --format markdown
 
 [English](README.md#examples)
 
-**아래 수치는 화면 설명용 가상 데이터입니다.** 공유용 PNG와 CLI는 서로 다른 실행 예시입니다. 기본으로 Standard 결과 한 장만 표시합니다.
+아래는 예시 데이터를 사용한 Standard·Hard PNG 보고서와 터미널 결과 화면입니다. 이미지의 출력 상한은 이전 설정인 128토큰이며, v1.0.0의 기본값은 256토큰입니다.
 
 ### Standard · 8개 분야
 
@@ -138,76 +142,10 @@ C1·C2·C4의 결과를 한 장에 표시합니다. 각 단계의 평균은 따�
 </details>
 
 <details>
-<summary>CLI · 고정 12문항 판정과 8개 분야 측정 과정</summary>
+<summary>터미널 · Standard 디코딩 결과</summary>
 
-![문항별 통과·오답, 8개 분야와 전체 평균](docs/assets/cli/example-cli-evaluation.png)
+측정을 마치거나 저장한 기록을 열면 표시되는 결과 화면입니다. 터미널의 글꼴과 창 크기에 따라 표시가 달라집니다.
 
-</details>
-
-<details>
-<summary>CLI · Standard 단일 요청 · 1~4번 지표</summary>
-
-**1 · Decode**
-
-![Example model · Standard · Decode](docs/assets/cli/example-cli-standard-1-decode.png)
-
-**2 · Prefill**
-
-![Example model · Standard · Prefill](docs/assets/cli/example-cli-standard-2-prefill.png)
-
-**3 · TTFT**
-
-![Example model · Standard · TTFT](docs/assets/cli/example-cli-standard-3-ttft.png)
-
-**4 · Total**
-
-![Example model · Standard · Total](docs/assets/cli/example-cli-standard-4-total.png)
-
-</details>
-
-<details>
-<summary>CLI · Standard 동시 요청 2개 · 5~6번 지표</summary>
-
-**5 · Concurrent Decode**
-
-![Example model · Standard · Concurrent Decode](docs/assets/cli/example-cli-standard-5-concurrent-decode.png)
-
-**6 · Concurrent Prefill**
-
-![Example model · Standard · Concurrent Prefill](docs/assets/cli/example-cli-standard-6-concurrent-prefill.png)
-
-</details>
-
-<details>
-<summary>CLI · Hard 동시성 1·2·4 · 1~4번 지표</summary>
-
-**1 · Decode**
-
-![Example model · Hard · Decode](docs/assets/cli/example-cli-hard-1-decode.png)
-
-**2 · Prefill**
-
-![Example model · Hard · Prefill](docs/assets/cli/example-cli-hard-2-prefill.png)
-
-**3 · TTFT**
-
-![Example model · Hard · TTFT](docs/assets/cli/example-cli-hard-3-ttft.png)
-
-**4 · Total**
-
-![Example model · Hard · Total](docs/assets/cli/example-cli-hard-4-total.png)
-
-</details>
-
-<details>
-<summary>CLI · Hard 동시 디코딩과 동시 프리필 · 5~6번 지표</summary>
-
-**5 · Concurrent Decode**
-
-![Example model · Hard · Concurrent Decode](docs/assets/cli/example-cli-hard-5-concurrent-decode.png)
-
-**6 · Concurrent Prefill**
-
-![Example model · Hard · Concurrent Prefill](docs/assets/cli/example-cli-hard-6-concurrent-prefill.png)
+![Standard 디코딩 화면 예시. 분야별 속도, 고정 문항 점수, 전체 평균](docs/assets/cli/example-cli-standard-1-decode.png)
 
 </details>

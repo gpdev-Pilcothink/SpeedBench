@@ -188,7 +188,7 @@ class SpeedBenchCLI(unittest.TestCase):
             self.assertEqual(set(payload), {"model", "messages", "stream", "stream_options", "max_tokens"})
             self.assertEqual(payload["stream_options"], {"include_usage": True})
         self.assertTrue(all(p["model"] == "mock-model" for p in self.server.posts))
-        self.assertEqual([p["max_tokens"] for p in self.server.posts], [1] * 3 + [128] * 4)
+        self.assertEqual([p["max_tokens"] for p in self.server.posts], [1] * 3 + [256] * 4)
         for p in self.server.posts[:3]:
             self.assertEqual(p["messages"][0]["role"], "user")
             self.assertRegex(p["messages"][0]["content"], r"^[A-Za-z0-9]{5}$")
@@ -198,6 +198,7 @@ class SpeedBenchCLI(unittest.TestCase):
         group = digest["groups"][0]
         stats = group["stats"]
         self.assertEqual(digest["settings"]["input_tokens"], 2048)
+        self.assertEqual(digest["settings"]["max_output_tokens"], 256)
         self.assertEqual(digest["settings"]["warmup"], 3)
         self.assertEqual(digest["settings"]["timeout"], 3600)
         self.assertIsInstance(digest["settings"]["seed"], int)
@@ -352,7 +353,8 @@ class SpeedBenchCLI(unittest.TestCase):
         group = report.load_run(output)["groups"][0]
         self.assertGreater(group["stats"]["decode_tps"]["mean"], 0)
         self.assertIn("Decode (Estimated)", result.stdout)
-        self.assertIn("server_usage:first_batch_byte_share", group["decode_sources"])
+        self.assertIn("server_usage:first_batch_o200k_share", group["decode_sources"])
+        self.assertIn("o200k_base", result.stdout)
         self.assertIn("Prefill (Estimated)", result.stdout)
         with (output / "summary.csv").open(encoding="utf-8") as csv_file:
             self.assertEqual(next(csv.DictReader(csv_file))["decode_is_estimate"], "True")
@@ -457,7 +459,7 @@ class SpeedBenchCLI(unittest.TestCase):
         group = report.load_run(path)["groups"][0]
         self.assertEqual(group["input_sizing"]["method"], "chat_usage")
         probes = [p["messages"][0]["content"] for p in self.server.posts if p["max_tokens"] == 1]
-        measured = [p["messages"][0]["content"] for p in self.server.posts if p["max_tokens"] == 128]
+        measured = [p["messages"][0]["content"] for p in self.server.posts if p["max_tokens"] == 256]
         self.assertEqual(len(probes), group["input_sizing"]["chat_probes"])
         self.assertTrue(probes and all(p.startswith("[0-") for p in probes))
         self.assertTrue(all(not p.startswith("[0-") and "[0" + p[2:] in probes for p in measured))
@@ -492,27 +494,34 @@ class SpeedBenchCLI(unittest.TestCase):
                 rows = [json.loads(s) for s in (output / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
                 self.assertTrue(all(row["prompt_tokens"] is None for row in rows if row["phase"] == "measure"))
 
+    def test_32_token_cap_allows_early_stop_and_one_token_probes(self):
+        result, path = self.run_cli("floor", "--hard", "--max-output-tokens", 32)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([p["max_tokens"] for p in self.server.posts], [1] * 3 + [32] * 4)
+        self.assertTrue(all("min_tokens" not in p for p in self.server.posts))
+        self.assertEqual(report.load_run(path)["groups"][0]["stats"]["completion_tokens"]["mean"], 4)
+
     def test_output_cap_with_server_sampling(self):
-        result, output = self.run_cli("cap", "--hard", "--temperature", "server", "--max-output-tokens", 256)
+        result, output = self.run_cli("cap", "--hard", "--temperature", "server", "--max-output-tokens", 128)
         self.assertEqual(result.returncode, 0, result.stderr)
         for body in self.server.posts:
             self.assertNotIn("temperature", body)
             self.assertNotIn("min_tokens", body)
             self.assertNotIn("ignore_eos", body)
-        self.assertEqual([p["max_tokens"] for p in self.server.posts], [1] * 3 + [256] * 4)
+        self.assertEqual([p["max_tokens"] for p in self.server.posts], [1] * 3 + [128] * 4)
         run = report.load_run(output)
         self.assertIsNone(run["settings"]["temperature"])
         self.assertEqual(run["groups"][0]["stats"]["completion_tokens"]["mean"], 4)
 
     def test_standard_rejects_excessive_context_before_contacting_the_server(self):
-        for name, args in (("in", ("--input-tokens", 1048449)),
+        for name, args in (("in", ("--input-tokens", 1048321)),
                            ("hard-max", ("--hard", "--input-tokens", 947553, "--max-output-tokens", 100000))):
             result, dest = self.run_cli(name, *args)
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertIn("1,048,576", result.stderr)
             self.assertIn("exceeded by 1", result.stderr)
             self.assertFalse(dest.exists())
-        for name, args in (("out", ("--max-output-tokens", 256)),
+        for name, args in (("out", ("--max-output-tokens", 128)),
                            ("single", ("--hard", "--workload", "code"))):
             result, dest = self.run_cli(name, *args)
             self.assertEqual(result.returncode, 1, result.stderr)
@@ -603,7 +612,7 @@ class SpeedBenchCLI(unittest.TestCase):
         self.assertEqual(list(run["sampling"]["sources"]), opened)
         self.assertEqual(run["sampling"]["download_bytes"], 400)
         self.assertEqual(len(run["groups"]), 16)
-        self.assertTrue(all(0 < group["max_window_tokens"] <= 2829 for group in run["groups"]))
+        self.assertTrue(all(0 < group["max_window_tokens"] <= 2995 for group in run["groups"]))
         for height in (10, 12, 15, 18, 25):
             for width in (32, 48, 78, 104):
                 for metric in (0, 1, 4, 5):
@@ -630,7 +639,7 @@ class SpeedBenchCLI(unittest.TestCase):
         check.assert_not_called()
         run = report.load_run(output)
         self.assertNotIn("checks", run)
-        self.assertEqual(run["sampling"]["target_tokens"], 2829)
+        self.assertEqual(run["sampling"]["target_tokens"], 2995)
         self.assertEqual([g["success"] for g in run["groups"]], [1, 2])
         self.assertNotIn("FIXED CHECKS", console.Screen(100).render(run))
         self.assertNotIn("Fixed answer checks", (output / "summary.md").read_text(encoding="utf-8"))
@@ -725,7 +734,7 @@ class SpeedBenchCLI(unittest.TestCase):
         self.assertEqual(status, 0, err.getvalue())
         self.assertTrue((output / "summary.png").is_file())
         self.assertLess(err.getvalue().index("FIXED CHECKS  12/12"), err.getvalue().index("required input"))
-        self.assertEqual([p["max_tokens"] for p in self.server.posts], [8192] * 12 + [128] * 8)
+        self.assertEqual([p["max_tokens"] for p in self.server.posts], [8192] * 12 + [256] * 8)
         frames = captured.getvalue().split("/// SPEEDBENCH")[1:]
         self.assertEqual(len(frames), 5)
         for frame, tab in zip(frames, ("1 Decode", "2 Prefill", "3 TTFT", "4 Total", "1 Decode")):
@@ -754,9 +763,9 @@ class SpeedBenchCLI(unittest.TestCase):
         run = report.load_run(output)
         self.assertEqual(run["sampling"]["download_bytes"], 12 * 456)
         self.assertEqual(set(run["sampling"]["sources"]), set(data.HARD_GROUPS))
-        self.assertEqual(sum(run["sampling"]["mixture"]["source_tokens"].values()), 2829)
+        self.assertEqual(sum(run["sampling"]["mixture"]["source_tokens"].values()), 2995)
         self.assertEqual([g["success"] for g in run["groups"]], [3, 6, 12])
-        texts = [p["messages"][0]["content"] for p in self.server.posts if p["max_tokens"] == 128]
+        texts = [p["messages"][0]["content"] for p in self.server.posts if p["max_tokens"] == 256]
         self.assertEqual(len({t.partition("\n\n")[2][:128] for t in texts}), 28)
         self.assertTrue(all("<task_instruction>" not in t for t in texts))
         for file in output.iterdir():
@@ -809,7 +818,7 @@ class SpeedBenchCLI(unittest.TestCase):
             self.server.posts.clear()
             result, dest = self.run_cli(name, "--hard", "--seed", 4, "--input-tokens", 240)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual([p["max_tokens"] for p in self.server.posts], [1] * 3 + [128] * 4)
+            self.assertEqual([p["max_tokens"] for p in self.server.posts], [1] * 3 + [256] * 4)
             prompts = [p["messages"][0]["content"] for p in self.server.posts]
             self.assertTrue(all(re.fullmatch("[a-zA-Z0-9]{5}", p) for p in prompts[:3]))
             self.assertEqual(len(set(prompts[:3])), 3)
@@ -857,7 +866,7 @@ class SpeedBenchCLI(unittest.TestCase):
         self.assertEqual(len(self.server.posts), 56)
         warmups = [p["messages"][0]["content"] for p in self.server.posts if p["max_tokens"] == 1]
         self.assertEqual(len(set(warmups)), 24)
-        self.assertEqual([p["max_tokens"] for p in self.server.posts], ([1] * 3 + [128] * 4) * 8)
+        self.assertEqual([p["max_tokens"] for p in self.server.posts], ([1] * 3 + [256] * 4) * 8)
         self.assertEqual(self.server.gets, [])
         self.assertTrue(all(p["model"] == "manual-model" for p in self.server.posts))
         groups = json.loads((output / "report.json").read_text(encoding="utf-8"))["groups"]
@@ -1079,7 +1088,7 @@ class SpeedBenchCLI(unittest.TestCase):
     def test_default_three_rounds_at_concurrency_two(self):
         result, path = self.run_cli("default-rounds", "--concurrency", 2)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([p["max_tokens"] for p in self.server.posts], [1] * 3 + [128] * 8)
+        self.assertEqual([p["max_tokens"] for p in self.server.posts], [1] * 3 + [256] * 8)
         run = report.load_run(path)
         self.assertEqual(run["settings"]["requests"], 3)
         self.assertEqual(run["settings"]["requests_per_workload"], 6)
@@ -1094,7 +1103,7 @@ class SpeedBenchCLI(unittest.TestCase):
     def test_round_count_applies_to_each_workload(self):
         result, path = self.run_cli("all-rounds", "--workload", "all", "--requests", 1, "--concurrency", 2)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([p["max_tokens"] for p in self.server.posts], ([1] * 3 + [128] * 4) * 8)
+        self.assertEqual([p["max_tokens"] for p in self.server.posts], ([1] * 3 + [256] * 4) * 8)
         groups = report.load_run(path)["groups"]
         self.assertEqual([(g["rounds"], g["requests"]) for g in groups], [(1, 2)] * 8)
         self.assertIn("16/16 OK", result.stdout)

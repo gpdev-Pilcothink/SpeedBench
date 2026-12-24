@@ -1,0 +1,2 @@
+# Keep the verified OpenAI encoding byte-identical on Windows.
+speedbench/encodings/*.tiktoken binary

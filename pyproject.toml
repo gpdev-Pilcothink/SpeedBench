@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "Terminal benchmarks for any OpenAI-compatible streaming Chat Completions endpoint"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["arro3-io>=0.8.1,<0.10", "Pillow>=10.4,<13", "tokenizers>=0.22,<1"]
+dependencies = ["arro3-io>=0.8.1,<0.10", "Pillow>=10.4,<13", "tokenizers>=0.22,<1", "tiktoken>=0.12,<1"]
 
 [project.optional-dependencies]
 validation = ["jsonschema>=4.18,<5"]
@@ -19,6 +19,7 @@ speedbench = "speedbench.cli:main"
 
 [tool.setuptools]
 packages = ["speedbench"]
+include-package-data = false
 
 [tool.setuptools.package-data]
-speedbench = ["fonts/*.ttf", "fonts/*-OFL.txt"]
+speedbench = ["fonts/*.ttf", "fonts/*-OFL.txt", "encodings/*.json", "encodings/*.tiktoken", "encodings/*-LICENSE.txt"]

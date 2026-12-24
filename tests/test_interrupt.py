@@ -203,7 +203,7 @@ class PartialRuns(unittest.TestCase):
                     self.assertEqual(workers.call_args.kwargs["max_workers"], 1 if flag else 3)
                     self.assertEqual(load.call_count, 12)
                     self.assertTrue(all(bool(c.kwargs.get("lowram")) == flag for c in load.call_args_list))
-                    self.assertEqual(mix.tokens, 2829)
+                    self.assertEqual(mix.tokens, 2995)
                     if flag:
                         self.assertEqual(plan["mixture"], original)
                     else:

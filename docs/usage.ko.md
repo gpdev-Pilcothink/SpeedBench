@@ -13,6 +13,8 @@
 
 ## Windows EXE 실행
 
+[Windows x64용 SpeedBench.exe 다운로드](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe) · [SHA-256 체크섬](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe.sha256) · [v1.0.0 릴리스 노트](https://github.com/gpdev-Pilcothink/SpeedBench/releases/tag/v1.0.0)
+
 [English](usage.md#windows) · [위로](#top)
 
 Windows x64용 단일 `SpeedBench.exe`에는 Python, 토크나이저 라이브러리, PNG 생성기와 글꼴이 포함됩니다. 쓰기 가능한 폴더에 두고 더블클릭한 다음 **N**을 누르세요. 아래 CMD 예시는 각각 결과 보기, 전체 측정과 PNG 저장, 폐쇄망 준비를 실행합니다.
@@ -51,7 +53,7 @@ runs/
 
 `speedbench`로 저장 결과를 열거나 **N**으로 새 테스트를 시작합니다. 서버 주소, 분야, 입력 길이, 동시성을 순서대로 입력하세요. 고정 문항 검사 단계에서는 **Enter**로 진행하거나 **N**으로 생략합니다. IP만 적으면 HTTP 8000 포트를 사용합니다. 호스트와 포트, API 기본 URL, Chat Completions 전체 URL도 지원합니다. 인증이 필요하면 환경 변수 `SPEEDBENCH_API_KEY`를 설정하세요. `GET /v1/models`의 첫 번째 모델을 자동 선택합니다. 조회에 실패하면 `--model MODEL_ID`로 직접 지정하세요.
 
-**Standard**는 분야별 디코딩 비교가 목적입니다. 명령어의 기본 분야는 산문입니다. `all`을 지정하면 8개 분야를 개별 측정합니다. 서버가 보고한 실제 입력 수에 템플릿과 지시문까지 포함해 검증하며, 최대 출력은 128토큰입니다.
+**Standard**는 분야별 디코딩 비교가 목적입니다. 명령어의 기본 분야는 산문입니다. `all`을 지정하면 8개 분야를 개별 측정합니다. 서버가 보고한 실제 입력 수에 템플릿과 지시문까지 포함해 검증하며, 최대 출력은 256토큰입니다.
 
 ```console
 speedbench run --workload all
@@ -60,16 +62,37 @@ speedbench run --workload all --temperature 0
 
 **Hard**는 8개 작업 분야와 4개 언어의 공개 자료를 섞어 하나의 작업으로 측정합니다. 입력 길이는 로컬 기준입니다. 장문에는 모델과 일치하는 토크나이저를 지정하고 결과의 실제 입력 길이를 확인하세요. 서버의 템플릿이 토큰을 추가할 수 있습니다. SpeedBench에서 **1M은 1,048,576토큰**입니다. Standard는 입력에 채팅 양식을 포함합니다. Hard는 양식을 위해 1,024토큰을 추가 확보합니다. 서버 한도는 이보다 낮을 수 있습니다.
 
-| 모드 | 다운로드 전 확인하는 합계 | 출력 128일 때 최대 입력 |
+| 모드 | 다운로드 전 확인하는 합계 | 출력 256일 때 최대 입력 |
 | --- | --- | ---: |
-| Standard | `입력 + 최대 출력 ≤ 1,048,576` | 1,048,448 |
-| Hard | `입력 + 최대 출력 + 1,024 ≤ 1,048,576` | 1,047,424 |
+| Standard | `입력 + 최대 출력 ≤ 1,048,576` | 1,048,320 |
+| Hard | `입력 + 최대 출력 + 1,024 ≤ 1,048,576` | 1,047,296 |
 
 명령어 실행, 대화형 메뉴, `prepare-data`에 모두 적용됩니다. 1,024토큰은 여유분이며 실제 토큰 수는 서버에 따라 다릅니다. 서버가 보고한 입력에 최대 출력 또는 실제 출력을 더해 1M을 넘으면 해당 요청을 실패로 기록하고 속도 집계에서 제외합니다.
 
 ```console
-speedbench run --hard --input-tokens 130944 --max-output-tokens 128 --concurrency 2 --png
+speedbench run --hard --input-tokens 130816 --max-output-tokens 256 --concurrency 2 --png
 ```
+
+<a name="tokenizer"></a>
+
+## 토크나이저 선택과 이용 조건
+
+[English](usage.md#tokenizer) · [위로](#top)
+
+서버가 스트리밍으로 제공한 토큰 수나 ID를 우선합니다. 개별 Decode를 추정해야 할 때는 다음 순서로 처리합니다.
+
+1. `--tokenizer`로 지정한 로컬 `tokenizer.json` 또는 그 파일이 있는 폴더를 사용합니다. 잘못된 경로를 지정하면 오류로 알립니다.
+2. 지정하지 않으면 모델 ID와 일치하는 `.speedbench/sources/tokenizers/<모델 ID>/tokenizer.json`을 찾고, Hugging Face 로컬 캐시의 `main` 버전을 확인합니다. 모델 별칭은 원본 저장소 이름과 다를 수 있습니다.
+3. 파일이 없으면 내장 `o200k_base`를 출력 추정에 사용합니다. 입력 준비에는 기존 길이 추정기가 사용됩니다. 공통 인코딩으로 모델 고유의 토큰 수나 숨겨진 추론을 복원할 수는 없습니다. [계산식과 한계](README.ko.md#decode)
+
+```console
+speedbench run --hard --tokenizer tokenizer.json --max-output-tokens 32
+speedbench run --no-download-tokenizer
+```
+
+로컬에 파일이 없으면 `조직/모델` 형식의 ID에 한해 Hugging Face에 해당 ID를 보내 공개 `tokenizer.json` 하나를 받습니다(최대 64MiB). 모델 가중치와 실행 코드는 받지 않습니다. 별칭만 있거나 다운로드가 실패하면 내장 인코딩으로 진행합니다. 형식만으로 공개 여부를 판별할 수 없으므로 비공개 ID 또는 폐쇄망에서는 `--no-download-tokenizer` 또는 `HF_HUB_OFFLINE=1`을 사용하세요. 이 옵션은 토크나이저 다운로드에만 적용됩니다. 출력 토큰을 세기 위한 추가 추론 요청은 없습니다.
+
+OpenAI의 [tiktoken과 o200k_base 인코딩](https://github.com/openai/tiktoken/issues/92)은 [MIT 라이선스](../speedbench/encodings/tiktoken-LICENSE.txt)에 따라 상업적으로 사용할 수 있습니다. 재배포 시 저작권 및 허가 고지를 유지하세요. EXE의 `--licenses`에도 고지가 포함됩니다. 모델별 토크나이저의 상업적 사용 및 재배포 조건은 각 모델 저장소에서 확인하세요.
 
 <a name="rounds"></a>
 
@@ -140,7 +163,7 @@ speedbench prepare-data --hard --lowram
 
 ```console
 speedbench prepare-data --workload code --seed 17
-speedbench prepare-data --hard --seed 17 --input-tokens 130944
+speedbench prepare-data --hard --seed 17 --input-tokens 130816
 speedbench run --dataset demo --workload all --skip-checks
 ```
 
@@ -166,7 +189,7 @@ UTF-8 JSONL 각 행에 고유한 `id`, 분야 `workload`, 요청 `prompt`를 적
 - `--skip-checks`를 주면 문항 다운로드, 검사 요청, 결과 표시를 모두 생략합니다. 기존 기록에서 PNG를 다시 만들어도 없던 점수가 추가되지 않습니다. 공개 데이터 요청을 전부 생략하려면 `--dataset demo` 또는 `--prompt-file`과 함께 사용합니다.
 
 ```console
-speedbench run --workload literature --input-tokens 1048448 --png
+speedbench run --workload literature --input-tokens 1048320 --png
 speedbench run --hard --skip-checks --png
 ```
 
@@ -229,7 +252,7 @@ speedbench report --all --png
 | `--workload` | `prose` | Standard 한 분야 또는 `all`. Hard는 전체 혼합 |
 | `--hard` | 꺼짐 | 여러 분야와 언어 혼합, 출력 상한 조정 가능 |
 | `--input-tokens` | `2048` | Standard는 서버 검증, Hard는 로컬 목표 |
-| `--max-output-tokens` | `128` | 추론 포함 출력 상한. Hard에서 조정 가능 |
+| `--max-output-tokens` | `256` | 추론 포함 출력 상한. Standard는 256으로 고정, Hard는 최소 32. 자연 종료와 1토큰 보정은 허용 |
 | `--requests` | `3` | 각 분야와 동시성 조합의 본측정 회차 |
 | `--warmup` | `3` | 임의의 5글자 입력, 출력 상한 1토큰인 보정 요청 횟수. 0이면 두 워밍업 생략 |
 | `--no-load-warmup` | 꺼짐 | 보정은 유지하고 실부하 워밍업만 생략 |
@@ -241,7 +264,8 @@ speedbench report --all --png
 | `--timeout` | `3600` | 네트워크 무응답 허용 시간(초). 전체 생성 시간 상한 없음 |
 | `--dataset` | `auto` | `auto`, `nvidia`, `demo` |
 | `--prompt-file` | 없음 | 사용자 JSONL. `--dataset`과 동시 지정 불가 |
-| `--tokenizer` | 없음 | 모델의 로컬 `tokenizer.json`. Standard는 여전히 입력 사용량 응답 필요 |
+| `--tokenizer` | 자동 | 로컬 `tokenizer.json` 파일 또는 폴더. [선택 순서](#tokenizer) |
+| `--no-download-tokenizer` | 꺼짐 | `조직/모델` ID를 Hugging Face로 보내는 자동 다운로드를 끔 |
 | `--label` | 없음 | 공유용 실행 이름 |
 | `--out` | `runs/` 아래 새 폴더 | 사용한 적 없는 경로 지정 |
 | `--png` | 꺼짐 | PNG 저장. `report`도 지원 |

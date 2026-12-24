@@ -14,7 +14,8 @@ from pathlib import Path
 
 WORKLOADS = ("prose", "code", "json", "random", "literature", "pattern", "math", "reasoning")
 STANDARD_INPUT = 2048
-STANDARD_OUTPUT = 128
+STANDARD_OUTPUT = 256
+MIN_OUTPUT = 32
 PROMPT_VERSION = "source-task-v3"
 # Small variations in the non-instruction heading bridge tokenizer boundary gaps.
 HEADINGS = ("", " ID", " text below", " text for context", " text for this task",

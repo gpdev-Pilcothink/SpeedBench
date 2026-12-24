@@ -24,10 +24,14 @@ def notices():
         "arro3-io " + importlib.metadata.version("arro3-io") + " and arro3-core "
         + importlib.metadata.version("arro3-core")
         + " | Apache License 2.0 (full text included below)\nhttps://github.com/kylebarron/arro3",
+        "OpenAI tiktoken " + importlib.metadata.version("tiktoken")
+        + " and o200k_base encoding data | https://github.com/openai/tiktoken\n"
+        + (ROOT / "speedbench" / "encodings" / "tiktoken-LICENSE.txt").read_text(encoding="utf-8"),
         "Python " + sys.version.split()[0] + "\n" + python_license,
     ]
     for package in ("PyInstaller", "Pillow", "attrs", "jsonschema", "jsonschema-specifications",
-                    "referencing", "rpds-py", "typing-extensions"):
+                    "referencing", "rpds-py", "typing-extensions", "regex", "requests", "certifi",
+                    "charset_normalizer", "idna", "urllib3"):
         dist = importlib.metadata.distribution(package)
         docs = [p for p in dist.files if p.name.upper().startswith(("LICENSE", "COPYING", "NOTICE"))]
         if not docs:
@@ -94,6 +98,7 @@ def main():
             "--paths", str(ROOT), "--collect-data", "jsonschema_specifications",
             # The native Parquet reader imports its array module dynamically.
             "--hidden-import", "arro3.core",
+            "--add-data", str(ROOT / "speedbench" / "encodings") + ":speedbench/encodings",
             "--add-data", str(ROOT / "speedbench" / "fonts") + ":speedbench/fonts",
             "--add-data", str(work / "THIRD_PARTY_NOTICES.txt") + ":.",
             "--exclude-module", "huggingface_hub", "--exclude-module", "tkinter",

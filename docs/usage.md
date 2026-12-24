@@ -13,6 +13,8 @@
 
 ## Windows executable
 
+[Download SpeedBench.exe for Windows x64](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe) · [SHA-256 checksum](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe.sha256) · [v1.0.0 release notes](https://github.com/gpdev-Pilcothink/SpeedBench/releases/tag/v1.0.0)
+
 [한국어](usage.ko.md#windows) · [Top](#top)
 
 The single Windows x64 `SpeedBench.exe` includes Python, the tokenizer library, PNG rendering and fonts. Double-click it from a writable folder and press **N**. These CMD examples open history, run the full suite with PNG export and prepare data for offline use, respectively.
@@ -51,7 +53,7 @@ Install with `python -m pip install .`. For optional JSON Schema checks use `pyt
 
 Run `speedbench` to browse offline or press **N** for a new run. Enter the server address, select a workload, enter an input length and choose the concurrency levels. Accept the fixed answer checks with **Enter** or skip with **N**. A bare IP defaults to HTTP port 8000. A host and port, API base URL or full Chat Completions URL is also accepted. Set `SPEEDBENCH_API_KEY` for bearer authentication. SpeedBench selects the first ID returned by `GET /v1/models`. If discovery fails, provide `--model MODEL_ID`.
 
-**Standard** measures decoding for specific workloads. It defaults to prose. Choose `all` to measure each of the eight independently. Standard checks the complete server-reported input length, including formatting and instructions, and caps output at 128 tokens.
+**Standard** measures decoding for specific workloads. It defaults to prose. Choose `all` to measure each of the eight independently. Standard checks the complete server-reported input length, including formatting and instructions, and caps output at 256 tokens.
 
 ```console
 speedbench run --workload all
@@ -60,16 +62,37 @@ speedbench run --workload all --temperature 0
 
 **Hard** measures one mixed workload. Public inputs come from eight workload sources and four language sources. Hard uses a local target. Use the model's tokenizer for long inputs and check the reported counts. Server templates can add tokens. SpeedBench uses **1M = 1,048,576 tokens**. Standard includes the template in the requested input. Hard reserves another 1,024 tokens for it. The server may support less.
 
-| Mode | Budget checked before download | Largest input with 128 output |
+| Mode | Budget checked before download | Largest input with 256 output |
 | --- | --- | ---: |
-| Standard | `input + max output ≤ 1,048,576` | 1,048,448 |
-| Hard | `input + max output + 1,024 ≤ 1,048,576` | 1,047,424 |
+| Standard | `input + max output ≤ 1,048,576` | 1,048,320 |
+| Hard | `input + max output + 1,024 ≤ 1,048,576` | 1,047,296 |
 
 These limits apply to `run`, the interactive menu and `prepare-data`. A 1,024-token reserve is an allowance. Actual tokenization may differ. If server-reported input plus the output budget or actual generation exceeds 1M, that request fails and its rate is excluded.
 
 ```console
-speedbench run --hard --input-tokens 130944 --max-output-tokens 128 --concurrency 2 --png
+speedbench run --hard --input-tokens 130816 --max-output-tokens 256 --concurrency 2 --png
 ```
+
+<a name="tokenizer"></a>
+
+## Tokenizer selection and licensing
+
+[한국어](usage.ko.md#tokenizer) · [Top](#top)
+
+Server counts or output IDs in the stream take priority. When per-request Decode needs estimation, the lookup order is:
+
+1. A local `tokenizer.json` or its directory supplied with `--tokenizer`. An invalid explicit path is an error.
+2. A matching `.speedbench/sources/tokenizers/<model ID>/tokenizer.json`, then the local Hugging Face cache for the model's `main` revision. A server alias can differ from the repository ID.
+3. The packaged `o200k_base` reference for output estimation. Input preparation retains its length estimator. A shared encoding cannot recover native token IDs or unreported reasoning. [Formulas and limits](README.md#decode)
+
+```console
+speedbench run --hard --tokenizer tokenizer.json --max-output-tokens 32
+speedbench run --no-download-tokenizer
+```
+
+On a cache miss, SpeedBench sends an ID in `org/model` format to Hugging Face to fetch just the public `tokenizer.json` (up to 64 MiB). It downloads no weights or executable model code. Bare aliases and failed downloads fall back to the bundled encoding. Format alone cannot establish that an ID is public. For private IDs or offline use, set `--no-download-tokenizer` or `HF_HUB_OFFLINE=1`. This affects tokenizer downloads only. Counting output never sends additional inference requests.
+
+OpenAI's [tiktoken and its o200k_base encoding](https://github.com/openai/tiktoken/issues/92) allow commercial use under the [MIT license](../speedbench/encodings/tiktoken-LICENSE.txt). Keep the copyright and permission notices in redistributions. The Windows executable includes the notices under `--licenses`. Check each model repository for commercial use and redistribution terms for its tokenizer.
 
 <a name="rounds"></a>
 
@@ -140,7 +163,7 @@ speedbench prepare-data --hard --lowram
 
 ```console
 speedbench prepare-data --workload code --seed 17
-speedbench prepare-data --hard --seed 17 --input-tokens 130944
+speedbench prepare-data --hard --seed 17 --input-tokens 130816
 speedbench run --dataset demo --workload all --skip-checks
 ```
 
@@ -166,7 +189,7 @@ The default **on** setting sends 12 sequential chat requests before downloading 
 - `--skip-checks` skips question downloads, inference and reporting. Old reports stay unchanged when re-exported. To avoid all public dataset requests, combine the flag with `--dataset demo` or `--prompt-file`.
 
 ```console
-speedbench run --workload literature --input-tokens 1048448 --png
+speedbench run --workload literature --input-tokens 1048320 --png
 speedbench run --hard --skip-checks --png
 ```
 
@@ -229,7 +252,7 @@ Reports omit endpoint addresses and API keys. Review model names, labels, record
 | `--workload` | `prose` | One standard workload or `all`. Hard always mixes the full selected pool. |
 | `--hard` | Off | Mix sources and allow a custom output cap. |
 | `--input-tokens` | `2048` | Adjustable in both modes. Standard checks server usage. Hard uses a local length target. |
-| `--max-output-tokens` | `128` | Output cap including reasoning. Adjustable in Hard mode. |
+| `--max-output-tokens` | `256` | Includes reasoning. Standard is fixed at 256. Hard accepts a cap of at least 32. Early stops and one-token probes are allowed. |
 | `--requests` | `3` | Number of full measurement rounds per workload. |
 | `--warmup` | `3` | Valid five-character calibration probes per workload and level, capped at one output token. Zero skips calibration and load warmup. |
 | `--no-load-warmup` | Off | Skip the full warmup round while keeping calibration. |
@@ -241,7 +264,8 @@ Reports omit endpoint addresses and API keys. Review model names, labels, record
 | `--timeout` | `3600` | Network inactivity limit in seconds (one hour). For example, `--timeout 7200` allows two hours of silence. Generation has no total time limit. |
 | `--dataset` | `auto` | Choose `auto`, `nvidia`, or `demo`. |
 | `--prompt-file` | Unset | User JSONL, mutually exclusive with `--dataset`. |
-| `--tokenizer` | Unset | Matching model's local `tokenizer.json` for sizing and output retokenization. Standard still requires server input usage. |
+| `--tokenizer` | Auto | Local `tokenizer.json` file or directory. [Lookup order](#tokenizer) |
+| `--no-download-tokenizer` | Off | Suppress automatic Hugging Face tokenizer downloads for `org/model` IDs. |
 | `--label` | Unset | Public display label for the run. |
 | `--out` | New directory under `runs/` | Choose an unused output directory. |
 | `--png` | Off | Save the run as a PNG. Also available with `report`. |

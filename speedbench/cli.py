@@ -22,10 +22,11 @@ from .corpus import (HARD_TEMPLATE_RESERVE, MAX_CONTEXT, SAMPLING_VERSION, Insuf
                      collect_sources, mixed_pool)
 from .data import HARD_GROUPS
 from .ring import HardRing, StandardRing
+from .tokenization import select_counter
 from .png import export_png, require_pillow
 from .report import condition, display_name, group_concurrency, load_run, markdown, write_run
-from .workloads import (PROMPT_VERSION, STANDARD_INPUT, STANDARD_OUTPUT, WORKLOADS,
-                        TokenCounter, demo_samples, hard_samples, read_samples, select_samples)
+from .workloads import (MIN_OUTPUT, PROMPT_VERSION, STANDARD_INPUT, STANDARD_OUTPUT, WORKLOADS,
+                        demo_samples, hard_samples, read_samples, select_samples)
 
 
 def nonnegative(value):
@@ -87,7 +88,7 @@ def parser():
     run.add_argument("--input-tokens", type=positive, default=STANDARD_INPUT,
                      help="server input in Standard, local target in Hard (1M total including output and 1,024 reserved in Hard)")
     run.add_argument("--max-output-tokens", type=positive, default=STANDARD_OUTPUT,
-                     help="output token cap (adjustable with --hard)")
+                     help=f"output token cap (Hard minimum {MIN_OUTPUT}, Standard fixed at {STANDARD_OUTPUT})")
     run.add_argument("--requests", type=positive, default=3, metavar="ROUNDS",
                      help="measurement rounds per workload, each sending --concurrency requests")
     run.add_argument("--concurrency", type=positive, default=1, nargs="+", action=ConcurrencyLevels,
@@ -108,7 +109,9 @@ def parser():
     inputs.add_argument("--dataset", choices=("auto", "nvidia", "demo"), default="auto",
                         help="auto/nvidia reuse cached public sources, demo uses built-in speed prompts")
     inputs.add_argument("--prompt-file", type=Path, help="custom JSONL workload samples")
-    run.add_argument("--tokenizer", type=Path, help="local tokenizer.json for sizing and retokenization")
+    run.add_argument("--tokenizer", type=Path, help="local tokenizer.json or its directory, before model cache and o200k_base")
+    run.add_argument("--no-download-tokenizer", action="store_true",
+                     help="disable automatic Hugging Face tokenizer downloads for org/model IDs")
     run.add_argument("--out", type=Path, help="new directory for this run")
     compare = commands.add_parser("compare", help="compare two or more saved runs")
     compare.add_argument("reports", type=Path, nargs="+", help="run directories or report.json files")
@@ -127,8 +130,9 @@ def parser():
     data.add_argument("--hard", action="store_true", help="check the 12-group mixture")
     data.add_argument("--skip-checks", action="store_true", help="do not prepare the 12 fixed questions")
     data.add_argument("--seed", type=int, help="seed the initial source window and input sampling")
-    data.add_argument("--tokenizer", type=Path, help="local tokenizer.json for counting")
-    data.add_argument("--max-output-tokens", type=positive, default=STANDARD_OUTPUT)
+    data.add_argument("--tokenizer", type=Path, help="local tokenizer.json or its directory for counting")
+    data.add_argument("--max-output-tokens", type=positive, default=STANDARD_OUTPUT,
+                      help=f"output cap for sizing (Hard minimum {MIN_OUTPUT}, default {STANDARD_OUTPUT})")
     for command in (run, data):
         command.add_argument("--lowram", action="store_true",
                              help="prepare uncached data serially with three smaller ranges and smaller buffers")
@@ -232,8 +236,10 @@ def choose_concurrency():
 
 
 def check_context(input_tokens, max_output_tokens, *, hard=False):
-    if input_tokens < 1 or max_output_tokens < 1:
-        raise ValueError("Input and max output must both be positive.")
+    if input_tokens < 1:
+        raise ValueError("Input tokens must be positive.")
+    if max_output_tokens < MIN_OUTPUT:
+        raise ValueError(f"--max-output-tokens must be at least {MIN_OUTPUT} for speed tests.")
     reserve = HARD_TEMPLATE_RESERVE if hard else 0
     total = input_tokens + max_output_tokens + reserve
     if total > MAX_CONTEXT:
@@ -303,7 +309,7 @@ def open_ring(args, workload, counter, seed, plan, prefixes, labels):
 def run_benchmark(args, *, from_menu=False):
     check_context(args.input_tokens, args.max_output_tokens, hard=args.hard)
     if not args.hard and args.max_output_tokens != STANDARD_OUTPUT:
-        raise ValueError("Standard uses 128 max output tokens. Add --hard to change the output limit.")
+        raise ValueError(f"Standard uses {STANDARD_OUTPUT} max output tokens. Add --hard to change the output limit.")
     if args.hard and args.workload not in (None, "all"):
         raise ValueError("--hard mixes all workloads. Omit --workload or use --workload all.")
     if args.png:
@@ -342,7 +348,6 @@ def run_benchmark(args, *, from_menu=False):
     output = args.out or storage_root() / "runs" / f"{date.strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:8]}"
     if output.exists():
         raise ValueError(f"Output directory already exists: {output}")
-    counter = TokenCounter(args.tokenizer)
     seed = args.seed if hasattr(args, "seed") else secrets.randbits(32)
     key = os.environ.get("SPEEDBENCH_API_KEY")
     rows, results = [], []
@@ -360,6 +365,8 @@ def run_benchmark(args, *, from_menu=False):
                 print(f"Discovered model: {display_name(model) or 'Model'}{hint}", file=sys.stderr)
             elif not model.strip():
                 raise ValueError("--model cannot be empty")
+            counter = select_counter(args.tokenizer, model, download=not args.no_download_tokenizer,
+                                     notify=lambda msg: print(msg, file=sys.stderr))
             if args.prompt_file is None and args.dataset != "demo":
                 plan = sampling_plan(args)
                 types = workload_types(args)
@@ -506,6 +513,8 @@ def run_benchmark(args, *, from_menu=False):
         "input_tokens", "max_output_tokens", "requests", "concurrency", "warmup", "temperature", "timeout",
     )}
     settings["seed"] = seed
+    settings["output_tokenizer"] = counter.selection
+    settings["decode_policy"] = "stream-first-o200k-v1"
     settings["requests_per_workload"] = total_requests
     settings["load_warmup_rounds"] = int(load_enabled)
     settings["mode"] = "hard" if args.hard else "standard"
@@ -641,9 +650,9 @@ def main(argv=None):
         if args.hard and args.workload != "all":
             raise ValueError("--hard mixes all workloads. Omit --workload or use --workload all.")
         if not args.hard and args.max_output_tokens != STANDARD_OUTPUT:
-            raise ValueError("Standard uses 128 max output tokens.")
+            raise ValueError(f"Standard uses {STANDARD_OUTPUT} max output tokens.")
         seed = args.seed if args.seed is not None else secrets.randbits(32)
-        counter = TokenCounter(args.tokenizer)
+        counter = select_counter(args.tokenizer, None)
         if not args.skip_checks:
             prepare_checks(lambda msg: print(msg, file=sys.stderr, flush=True))
         plan = sampling_plan(args)

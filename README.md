@@ -11,9 +11,11 @@ Works with OpenAI-compatible streaming Chat Completions endpoints, including vLL
 > [!WARNING]
 > **At 16,384 context tokens or more, the full eight-workload Standard suite can take a very long time.** For long-context Prefill and Decode speed, **use Hard mode**. With the defaults, Standard runs 24 measured requests across eight workloads. Hard runs three on a single mixed workload. Both also perform warmups.
 
-**Use Standard to compare Decode by workload.** We recommend running each workload twice, with Thinking enabled and disabled on the server. Check the Thinking share alongside Decode. Reasoning can consume the entire 128-token output budget before a visible answer appears. [How to compare paired runs](docs/usage.md#thinking).
+**Use Standard to compare Decode by workload.** We recommend running each workload twice, with Thinking enabled and disabled on the server. Check the Thinking share alongside Decode. Reasoning can consume the entire 256-token output budget before a visible answer appears. [How to compare paired runs](docs/usage.md#thinking).
 
 ## Windows executable
+
+[Download SpeedBench.exe for Windows x64](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe) · [SHA-256 checksum](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe.sha256) · [v1.0.0 release notes](https://github.com/gpdev-Pilcothink/SpeedBench/releases/tag/v1.0.0)
 
 Put `SpeedBench.exe` in a writable folder and double-click it. Press **N** and enter your server address. Python is optional. To run all workloads and save an image from CMD, use
 
@@ -60,9 +62,11 @@ If the first preparation runs low on memory, add [`--lowram`](docs/usage.md#data
 
 Opening saved results needs no server. Use `--dataset demo --skip-checks` to avoid public data downloads. [Input sizing](docs/README.md#standard) and answer checks can incur extra API charges.
 
-**Context limit** · 1M means 1,048,576 tokens including maximum output. With a 128-token output cap, Standard accepts up to 1,048,448 input tokens. Hard reserves another 1,024 tokens for chat formatting and accepts up to 1,047,424. Your model may support less.
+**Context limit** · 1M means 1,048,576 tokens including maximum output. With a 256-token output cap, Standard accepts up to 1,048,320 input tokens. Hard reserves another 1,024 tokens for chat formatting and accepts up to 1,047,296. Your model may support less.
 
 **2,048 is the default input length.** Set `--input-tokens` to change it. Standard counts the tags and task instruction in that budget. [See how partial and oversized passages fit](docs/README.md#input-fit).
+
+Hard accepts `--max-output-tokens` from 32 up to the remaining context budget. The default is 256. The model may stop earlier. Use `--tokenizer` to select a model-specific file. On a local cache miss, `org/model` IDs are sent to Hugging Face for tokenizer lookup. Use `--no-download-tokenizer` for private IDs. [Tokenizer selection and licensing](docs/usage.md#tokenizer)
 
 <a name="licenses"></a>
 
@@ -86,7 +90,7 @@ SpeedBench retrieves the selected rows at runtime, formats the questions and omi
 <details>
 <summary>Show commands for Standard, Hard and automation</summary>
 
-Run all Standard workloads. Each measurement uses 2,048 input tokens by default and allows up to 128 output tokens.
+Run all Standard workloads. Each measurement uses 2,048 input tokens by default and allows up to 256 output tokens.
 
 ```console
 speedbench run --workload all
@@ -98,10 +102,10 @@ Run three rounds at each of C1, C2 and C4 for code. This measures 3, 6 and 12 re
 speedbench run --workload code --requests 3 --concurrency 1 2 4 --png
 ```
 
-Measure a long mixed input in Hard mode and skip the answer checks. The local target of 130,944 input tokens and output cap of 128 add up to 131,072. Leave room for server formatting.
+Measure a long mixed input in Hard mode and skip the answer checks. The local target of 130,816 input tokens and output cap of 256 add up to 131,072. Leave room for server formatting.
 
 ```console
-speedbench run --hard --input-tokens 130944 --max-output-tokens 128 --concurrency 2 --skip-checks --png
+speedbench run --hard --input-tokens 130816 --max-output-tokens 256 --concurrency 2 --skip-checks --png
 ```
 
 For unattended runs, replace `ENDPOINT` with the API base URL.
@@ -120,7 +124,7 @@ speedbench run --url ENDPOINT --workload all --format markdown
 
 [한국어](README.ko.md#examples)
 
-**The values below are simulated.** The PNG reports and the CLI illustrate separate example runs. Only the Standard report is expanded by default.
+The Standard and Hard PNG reports and the terminal results view use simulated data. The examples show an earlier output cap of 128 tokens. Version 1.0.0 defaults to 256 tokens.
 
 ### Standard · eight workloads
 
@@ -138,76 +142,10 @@ C1, C2 and C4 share a single report. Each level has separate averages. Use `--sk
 </details>
 
 <details>
-<summary>CLI · All 12 fixed checks and eight workload results</summary>
+<summary>Terminal · Standard decode results</summary>
 
-![Fixed question results and speed summary](docs/assets/cli/example-cli-evaluation.png)
+This view is available after a run or when opening a saved report. Its appearance depends on the terminal font and window size.
 
-</details>
-
-<details>
-<summary>CLI · Standard at C1 · keys 1–4</summary>
-
-**1 · Decode**
-
-![Example model · Standard · Decode](docs/assets/cli/example-cli-standard-1-decode.png)
-
-**2 · Prefill**
-
-![Example model · Standard · Prefill](docs/assets/cli/example-cli-standard-2-prefill.png)
-
-**3 · TTFT**
-
-![Example model · Standard · TTFT](docs/assets/cli/example-cli-standard-3-ttft.png)
-
-**4 · Total**
-
-![Example model · Standard · Total](docs/assets/cli/example-cli-standard-4-total.png)
-
-</details>
-
-<details>
-<summary>CLI · Standard at C2 · keys 5–6</summary>
-
-**5 · Concurrent Decode**
-
-![Example model · Standard · Concurrent Decode](docs/assets/cli/example-cli-standard-5-concurrent-decode.png)
-
-**6 · Concurrent Prefill**
-
-![Example model · Standard · Concurrent Prefill](docs/assets/cli/example-cli-standard-6-concurrent-prefill.png)
-
-</details>
-
-<details>
-<summary>CLI · Hard at C1, C2 and C4 · keys 1–4</summary>
-
-**1 · Decode**
-
-![Example model · Hard · Decode](docs/assets/cli/example-cli-hard-1-decode.png)
-
-**2 · Prefill**
-
-![Example model · Hard · Prefill](docs/assets/cli/example-cli-hard-2-prefill.png)
-
-**3 · TTFT**
-
-![Example model · Hard · TTFT](docs/assets/cli/example-cli-hard-3-ttft.png)
-
-**4 · Total**
-
-![Example model · Hard · Total](docs/assets/cli/example-cli-hard-4-total.png)
-
-</details>
-
-<details>
-<summary>CLI · Hard · Concurrent Decode and Concurrent Prefill</summary>
-
-**5 · Concurrent Decode**
-
-![Example model · Hard · Concurrent Decode](docs/assets/cli/example-cli-hard-5-concurrent-decode.png)
-
-**6 · Concurrent Prefill**
-
-![Example model · Hard · Concurrent Prefill](docs/assets/cli/example-cli-hard-6-concurrent-prefill.png)
+![Standard decode view with workload rates, fixed checks and overall averages](docs/assets/cli/example-cli-standard-1-decode.png)
 
 </details>
