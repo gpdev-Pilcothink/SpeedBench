@@ -1,0 +1,361 @@
+SpeedBench Quality v1.0.1 | Dataset selection and attribution
+
+Question pack SHA-256 94332ef634a4e3b6c35fd863fcd27c22895d2d08ed3908b351e1d4b81eea5823
+
+The following notices apply to the bundled data. No third-party endorsement
+or equivalence to official benchmark scores is claimed. Exclude test items
+from training. Each version selects different content and uses its own rules.
+IDs within a domain are listed in evaluation order. All row indices are zero-based.
+
+Mathematics
+U-MATH — Toloka and contributing professors (MIT), text and numeric answer conventions as in v1.
+https://huggingface.co/datasets/toloka/u-math/tree/7210f97b3f21122c3a90126935e966ca7d8951b6
+data/test-00000-of-00001.parquet | uuid: 02d80ab4-c222-493c-a91d-448fba115380, 0cdec09c-5655-41df-856e-2a1537553741, 2590af47-b424-44fb-9ea3-cd88319511c1, 85a160ac-e54e-409a-ab21-06d3510b70c4, 92d0c85f-a21e-4302-9801-d7e8c9790921, d0e2146e-63e1-4b1d-8f2c-6c0c62ab256f, eb55c837-bb39-44bd-9cc9-e835a6446582, 4faec218-e81d-4743-8372-242b474f1a9b, 14f3d6f9-4a4c-4b5c-ba5b-18578deec3e8, c37c3f43-24ad-4906-a400-c14ace455f14
+
+BeyondAIME — ByteDance Seed (CC0 1.0)
+https://creativecommons.org/publicdomain/zero/1.0/
+https://huggingface.co/datasets/ByteDance-Seed/BeyondAIME/tree/c705198ae1043810b1e1693bd879250b51a7a523
+data/test.parquet | row: 33, 56, 67, 25, 43, 9, 15, 47
+Selected statements and integer keys. Added a final-answer submission contract.
+
+Science
+PHYBench — Eureka-Lab and PHYBench authors (MIT), statements and formula conventions as in v1.
+https://huggingface.co/datasets/Eureka-Lab/PHYBench/tree/d6d91c787b7abb865eb2490a328bf85a9f5095f0
+PHYBench-fullques_v1.json | id: 600, 54, 39, 134, 285, 41, 140, 143, 478, 244
+
+PHYSICS-Verified — Copyright (c) 2025 Yale-NLP (MIT)
+Feng, Zhao, Liu, Yang, Chen, Sous and Cohan, PHYSICS (2025), https://arxiv.org/abs/2503.21821
+https://huggingface.co/datasets/yale-nlp/physics-verified/tree/724170025e3541c9b877285b2d577a1257796f0b
+data/test.jsonl | id: optics/2-11, atomic/1-43, atomic/4-18, mechanics/1_37, atomic/4-30, electro/1_79, quantum/1-1001, atomic/2-20
+Numerical tasks without figures. Kept question text, clarified units, precision and
+assumptions, and encoded numerical fields and tolerances. No solution text.
+Selection used public judgments only. No model response or reasoning text is bundled.
+https://huggingface.co/datasets/yale-nlp/physics-verified-model-outputs/tree/d926c77627f021910afe8f848453aa90f3b3693b
+Panel: gpt-5.6-sol, DeepSeek-R1, GLM-5.3-Flash, Qwen3.5-122B-A10B, Mistral-Small-4-119B-2603, gemma-4-31B-it, Llama-3.3-70B-Instruct, phi-4
+
+Logical Reasoning and Instruction Following
+BIG-Bench Extra Hard (BBEH) — Copyright 2025 Google LLC.
+https://huggingface.co/datasets/BBEH/bbeh/tree/08e07a803851822c04399782ece3c4a07ce419f9
+bbeh_data.json | logic rows: 3730, 3900, 4080, 2668, 3541, 3523, 2556, 2587, 2389, 4494, 3853, 4048, 3628, 2380, 4465, 3929, 2356, 4394
+bbeh_data.json | constrained answer rows: 4130, 3773, 3312, 3938, 4134, 3884, 4155, 3170, 3943, 4228, 4144, 3162, 4025, 4162, 3267, 4187, 3226, 4211
+The data card indicates Apache-2.0. Its linked legal notice distinguishes
+software (Apache-2.0) from non-software materials (Creative Commons Attribution 4.0).
+We retain the Google credit, canary and both notices for v1 and v1.0.1.
+https://creativecommons.org/licenses/by/4.0/
+https://github.com/google-deepmind/bbeh?tab=readme-ov-file#license-and-disclaimer
+Selection and changes by SpeedBench. Short answers normalized for matching.
+Composite tasks preserve the source challenge and replace only the output contract.
+This is a modified benchmark subset. No training or endorsement is implied.
+
+IFEval — Google Research and the IFEval authors (Apache-2.0)
+https://huggingface.co/datasets/google/IFEval/tree/966cd89545d6b6acfd7638bc708b98261ca58e84
+ifeval_input_data.jsonl | annotation families and example keys:
+end_checker=1127, english_capital=1021, english_lowercase=1019, no_comma=1001, number_bullet_lists=102, number_highlighted_sections=1000, number_placeholders=1005, postscript=1219, quotation=1040, title=1012
+Adapted rule types and parameters. The 18 composite tasks are independently
+formatted and checked. They are not the original IFEval evaluation.
+
+Abstract Reasoning
+ARC-AGI-2 — ARC Prize Foundation and contributors, via Ardea (Apache-2.0)
+https://huggingface.co/datasets/Ardea/arc_agi_v2/tree/616678d4e506955807bbb77e9ea7238734ffc120
+data/test-00000-of-00001.parquet | id: a47bf94d, 2ba387bc, 9aaea919, aa4ec2a5, 800d221b, 7b80bb43, 5961cc34, 4c3d4a41, 88e364bc, 247ef758, b9e38dc0, 7b0280bc, dfadab01, 97d7923e, 0934a4d8, 1ae2feb7, 271d71e2, 2b83f449
+Same grids and JSON formatting as v1. Human pilot and independent dataset mirror below.
+
+Coding
+HumanEval+ — EvalPlus authors (Apache-2.0) with underlying HumanEval
+Copyright (c) 2021 OpenAI (MIT).
+https://huggingface.co/datasets/evalplus/humanevalplus/tree/d32357cf319e50e9c8d8dab5ea876c72b0fd321b
+data/test-00000-of-00001-5973903632b82d40.parquet | task_id: HumanEval/87, HumanEval/40, HumanEval/109, HumanEval/119, HumanEval/126, HumanEval/132, HumanEval/153, HumanEval/156, HumanEval/10, HumanEval/129
+Retained prompt text. Converted selected inputs and literal test outcomes into
+a fixed subset (64 per task). No community solutions or test code run on the host.
+
+CodeContests — DeepMind, Li et al., Competition-Level Code Generation with AlphaCode (2022).
+Dataset materials under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+https://huggingface.co/datasets/deepmind/code_contests/tree/802411c3010cb00d1b05bad57ca77365a3c699d6
+data/test-00000-of-00001-9c49eeff30aacaa8.parquet | row: 3, 75, 116, 157, 11, 109, 4, 118
+Original problem credits — Codeforces and respective problem authors:
+1575_D. Divisible by Twenty-Five | https://codeforces.com/problemset/problem/1575/D
+1600_E. Array Game | https://codeforces.com/problemset/problem/1600/E
+1613_D. MEX Sequences | https://codeforces.com/problemset/problem/1613/D
+1622_D. Shuffle | https://codeforces.com/problemset/problem/1622/D
+1575_L. Longest Array Deconstruction | https://codeforces.com/problemset/problem/1575/L
+1608_D. Dominoes | https://codeforces.com/problemset/problem/1608/D
+1575_E. Eye-Pleasing City Park Tour | https://codeforces.com/problemset/problem/1575/E
+1613_F. Tree Coloring | https://codeforces.com/problemset/problem/1613/F
+Selected original statement text and 32 validated input/output pairs per task.
+Added a Python solve(data) interface, fixed bounds and whitespace token comparison.
+No contestant programs, editorial source, judge binaries or external libraries included.
+
+Long Context, Function Calling, Agentic Reasoning and Terminal
+SpeedBench originals. The four reference datasets are identified in the v1 section.
+No source benchmark task, tool implementation or operating system image was copied into these domains.
+
+Full MIT and Apache 2.0 terms follow the v1 source list.
+
+
+SpeedBench Quality v1 | Question pack and attribution
+
+Pack SHA-256 9d0e7cb62e1f4b97cf85ec8f85c25fcaa79211d2a3eeef529fb1ae336fe866aa
+
+Source material was selected and packaged by SpeedBench. These are independent subset scores. There is no claim of endorsement or official leaderboard equivalence.
+
+Revision-pinned dataset sources. Item identifiers follow their within-domain evaluation order (10 + 5 + 3). Each publisher retains the rights to its material.
+
+Mathematics | MIT
+U-MATH, Toloka and contributing professors
+https://huggingface.co/datasets/toloka/u-math/tree/7210f97b3f21122c3a90126935e966ca7d8951b6
+data/test-00000-of-00001.parquet
+uuid: 02d80ab4-c222-493c-a91d-448fba115380, 0cdec09c-5655-41df-856e-2a1537553741, 2590af47-b424-44fb-9ea3-cd88319511c1, 85a160ac-e54e-409a-ab21-06d3510b70c4, 92d0c85f-a21e-4302-9801-d7e8c9790921, d0e2146e-63e1-4b1d-8f2c-6c0c62ab256f, eb55c837-bb39-44bd-9cc9-e835a6446582, 4faec218-e81d-4743-8372-242b474f1a9b, 14f3d6f9-4a4c-4b5c-ba5b-18578deec3e8, c37c3f43-24ad-4906-a400-c14ace455f14, 110a226d-8231-48ac-9b5e-d4d78cd4f045, afeb0054-83bd-4632-a3f9-8cf9685452d7, 618fb3aa-74d9-419a-bea7-0d8bafa34035, 3e0aa281-8701-4f9a-a1ce-c60021ecb125, da29a7ac-6d10-4e13-9fc6-088951921221, 1bfa31b8-3fee-48fc-94d6-22cb63f39329, 3fc943b6-d10d-40d3-965c-2b98d04be288, e3f282dc-5d88-47c9-a17b-5900c9e45805
+Unchanged statements. Numeric output contracts added and answer expressions encoded as reference values.
+
+Science | MIT
+PHYBench, Eureka-Lab and PHYBench authors
+https://huggingface.co/datasets/Eureka-Lab/PHYBench/tree/d6d91c787b7abb865eb2490a328bf85a9f5095f0
+PHYBench-fullques_v1.json
+id: 600, 54, 39, 134, 285, 41, 140, 143, 478, 244, 124, 211, 737, 118, 281, 458, 256, 716
+Unchanged content. Formula notation instructions added. Numerical checks transcribed from answer fields.
+
+Logical Reasoning | CC BY 4.0 (data), Apache-2.0 (Hub metadata)
+BIG-Bench Extra Hard (BBEH), Google DeepMind and BBEH contributors. Copyright 2025 Google LLC.
+https://huggingface.co/datasets/BBEH/bbeh/tree/08e07a803851822c04399782ece3c4a07ce419f9
+bbeh_data.json
+zero-based row: 3862, 3961, 3699, 2585, 4472, 3831, 4033, 3648, 2691, 2335, 3910, 3929, 3612, 2702, 4477, 2452, 4448, 2512
+Free response fields only. Additional formatting instruction. Original canary retained with each item. Exclude from training.
+
+Abstract Reasoning | Apache-2.0
+ARC-AGI-2, ARC Prize Foundation and the ARC-AGI-2 authors, via Ardea
+https://huggingface.co/datasets/Ardea/arc_agi_v2/tree/616678d4e506955807bbb77e9ea7238734ffc120
+data/test-00000-of-00001.parquet
+id: a47bf94d, 2ba387bc, 9aaea919, aa4ec2a5, 800d221b, 7b80bb43, 5961cc34, 4c3d4a41, 88e364bc, 247ef758, b9e38dc0, 7b0280bc, dfadab01, 97d7923e, 0934a4d8, 1ae2feb7, 271d71e2, 2b83f449
+Public evaluation grids reserialized as compact JSON. New text interface. Selected grids cross-checked against eturok's data mirror.
+
+Coding | MIT
+HumanEval, OpenAI
+https://huggingface.co/datasets/openai/openai_humaneval/tree/7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544
+openai_humaneval/test-00000-of-00001.parquet
+task_id: HumanEval/87, HumanEval/40, HumanEval/109, HumanEval/119, HumanEval/114, HumanEval/126, HumanEval/141, HumanEval/124, HumanEval/25, HumanEval/153, HumanEval/156, HumanEval/10, HumanEval/132, HumanEval/39, HumanEval/94, HumanEval/147, HumanEval/129, HumanEval/32
+Original signatures and task text with a coding instruction. Tests converted to data, including the 100 fixed polynomial cases for task 32.
+
+Instruction Following | Apache-2.0
+IFEval, Google Research and IFEval authors
+https://huggingface.co/datasets/google/IFEval/tree/966cd89545d6b6acfd7638bc708b98261ca58e84
+ifeval_input_data.jsonl
+key: 1219, 1571, 1825, 1928, 2416, 279, 3327, 3345, 3415, 3724, 1342, 1670, 1980, 2246, 2284, 1069, 1300, 3114
+Original prompt and rule parameters. Independent structural checks only.
+
+Only dataset content is referenced for the four independently authored domains. No original tasks, supporting files or tool implementations from these references are distributed in those domains. The ARC human testing data was used only for selection.
+
+ARC human pilot | https://huggingface.co/datasets/arcprize/arc_agi_2_human_testing/tree/83ef59f157465abdc6f858233ec796bdc485f676
+
+ARC grid cross-check | https://huggingface.co/datasets/eturok/ARC-AGI-2/tree/9b87b2918f2a1be5a40989bcf40a8a0539d93fa9
+
+Long Context | https://huggingface.co/datasets/openai/mrcr/tree/f4c69fae7cf81f7ca26b9fee34b392a50f6b8a1d
+
+Function Calling | https://huggingface.co/datasets/gorilla-llm/Berkeley-Function-Calling-Leaderboard/tree/61fc0608cfd831fcfbbaa676ebdfef0ed963eeda
+
+Agentic Reasoning | https://huggingface.co/datasets/ScaleAI/MCP-Atlas/tree/8c563b55d7c967755f474299848049834d624617
+
+Terminal | https://huggingface.co/datasets/harborframework/terminal-bench-2.0/tree/f2e8c75e23add71613117eecc9498f53bcd7e04e
+
+MIT License
+
+Applicable authors and publishers of included MIT material
+U-MATH — Toloka and the U-MATH contributors
+PHYBench — Eureka-Lab and the PHYBench contributors
+HumanEval — Copyright (c) 2021 OpenAI
+PHYSICS-Verified — Copyright (c) 2025 Yale-NLP
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Apache License
+                           Version 2.0, January 2004
+                        https://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS

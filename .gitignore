@@ -18,6 +18,9 @@ SpeedBench*.zip
 .cache/
 data/
 datasets/
+quality-private/
+*.sbq-source
+quality-titles.txt
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm

@@ -24,6 +24,7 @@ from .data import HARD_GROUPS
 from .ring import HardRing, StandardRing
 from .tokenization import select_counter
 from .png import export_png, require_pillow
+from .quality import cli as quality
 from .report import condition, display_name, group_concurrency, load_run, markdown, write_run
 from .workloads import (MIN_OUTPUT, PROMPT_VERSION, STANDARD_INPUT, STANDARD_OUTPUT, WORKLOADS,
                         demo_samples, hard_samples, read_samples, select_samples)
@@ -77,6 +78,7 @@ def parser():
     cli = argparse.ArgumentParser(prog="speedbench", description="Open saved results in the terminal or run a new LLM benchmark.")
     cli.add_argument("--version", action="version", version="SpeedBench " + __version__)
     commands = cli.add_subparsers(dest="command")
+    quality.register(commands, positive, temperature_value, timeout_value)
     run = commands.add_parser("run", help="benchmark any OpenAI-compatible streaming Chat Completions endpoint",
                               formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     run.add_argument("server", nargs="?", help="server IP (default port 8000), host:port or full URL")
@@ -151,9 +153,16 @@ def get_samples(args):
 
 
 def print_report(runs, output_format="console"):
-    if output_format == "markdown":
+    if output_format == "json":
+        import json
+        _print_text(json.dumps(runs[0], ensure_ascii=True, allow_nan=False))
+    elif output_format == "markdown" and runs and runs[0].get("kind") == "quality":
+        from .quality.results import markdown as quality_markdown
+        _print_text("\n".join(quality_markdown(r) for r in runs))
+    elif output_format == "markdown":
         _print_text(markdown(runs))
-    elif sys.stdout.isatty() and "NO_COLOR" not in os.environ and any(run.get("checks") for run in runs):
+    elif sys.stdout.isatty() and "NO_COLOR" not in os.environ and any(
+            run.get("checks") or run.get("kind") == "quality" for run in runs):
         with terminal(alternate=False) as color:
             _print_text(console_report(runs, terminal_width(), color=color))
     else:
@@ -574,10 +583,15 @@ def view_reports(path=None, output_format="console", status=0):
                 return status
             print_report([load_run(paths[0])], output_format)
             return status
-        if not browse(paths):
+        choice = browse(paths)
+        if not choice:
             return status
         try:
-            result = run_benchmark(parser().parse_args(["run"]), from_menu=True)
+            if choice == "quality":
+                options = quality.choose()
+                result = quality.run(parser().parse_args(options)) if options else None
+            else:
+                result = run_benchmark(parser().parse_args(["run"]), from_menu=True)
             if result:
                 path, status = result
                 if status == 130:
@@ -591,6 +605,18 @@ def compare_reports(args):
     if len(args.reports) < 2:
         raise ValueError("compare needs at least two run directories or report.json files")
     runs = [load_run(path) for path in args.reports]
+    if any(r.get("kind") == "quality" for r in runs):
+        if not all(r.get("kind") == "quality" for r in runs):
+            raise ValueError("Compare Speed and Quality reports separately.")
+        from .quality.results import complete
+        if any(not complete(r) for r in runs):
+            raise ValueError("Compare only complete Quality reports.")
+        if any(r["pack_version"] != runs[0]["pack_version"] or r["pack_sha256"] != runs[0]["pack_sha256"]
+               or r["settings"] != runs[0]["settings"]
+               for r in runs[1:]):
+            raise ValueError("Quality comparison requires the same pack, difficulty, concurrency and request settings.")
+        print_report(runs, args.format)
+        return 0
     by_workload = {}
     for run in runs:
         for group in run["groups"]:
@@ -622,14 +648,14 @@ def export_reports(args):
 @control.cancellation_scope()
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and argv[0] not in {"run", "report", "compare", "prepare-data", "-h", "--help", "--version"}:
+    if argv and argv[0] not in {"run", "quality", "report", "compare", "prepare-data", "-h", "--help", "--version"}:
         argv.insert(0, "run")
     args = parser().parse_args(argv)
     try:
         if args.command is None:
             return view_reports()
-        if args.command == "run":
-            result = run_benchmark(args)
+        if args.command in ("run", "quality"):
+            result = quality.run(args) if args.command == "quality" else run_benchmark(args)
             if result is None:
                 return 0
             path, status = result

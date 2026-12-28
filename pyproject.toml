@@ -4,11 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "speedbench-endpoint"
-version = "1.0.0"
+version = "1.0.1"
 description = "Terminal benchmarks for any OpenAI-compatible streaming Chat Completions endpoint"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["arro3-io>=0.8.1,<0.10", "Pillow>=10.4,<13", "tokenizers>=0.22,<1", "tiktoken>=0.12,<1"]
+dependencies = [
+    "arro3-io>=0.8.1,<0.10", "Pillow>=10.4,<13", "tokenizers>=0.22,<1", "tiktoken>=0.12,<1",
+    "pydantic-monty==1.7.0; python_version >= '3.11'",
+]
 
 [project.optional-dependencies]
 validation = ["jsonschema>=4.18,<5"]
@@ -18,8 +21,9 @@ tokenizer = ["tokenizers>=0.20,<1"]
 speedbench = "speedbench.cli:main"
 
 [tool.setuptools]
-packages = ["speedbench"]
+packages = ["speedbench", "speedbench.quality"]
 include-package-data = false
 
 [tool.setuptools.package-data]
 speedbench = ["fonts/*.ttf", "fonts/*-OFL.txt", "encodings/*.json", "encodings/*.tiktoken", "encodings/*-LICENSE.txt"]
+"speedbench.quality" = ["*.sbq", "NOTICES.txt"]

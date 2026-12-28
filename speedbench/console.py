@@ -512,11 +512,11 @@ class Screen:
         lines.extend(averages)
         lines.append(self.rule())
         if self.width >= 68:
-            help_line = "↑↓ Workload   1-4 Metric   ←→ History   P PNG   N New test   Q Quit"
+            help_line = "↑↓ Pick   1-4 Metric   ←→ History   P PNG   N Speed   E Quality   Q"
         elif self.width >= 46:
-            help_line = "↑↓ Pick  1-4 View  ←→ Runs  P PNG  N New  Q"
+            help_line = "↑↓  1-4  ←→ Runs  P PNG  N Speed  E Quality  Q"
         else:
-            help_line = "↑↓  1-4  ←→  P PNG  N New  Q"
+            help_line = "↑↓ 1-4 ←→ P PNG N Speed E Eval Q"
         lines.append(self.ink(help_line.replace("1-4", f"1-{len(metrics)}"), "accent"))
         return "\n".join(lines)
 
@@ -526,6 +526,10 @@ def console_report(runs, width, *, color=False):
     screen = Screen(width, color=color)
     lines = []
     for index, run in enumerate(runs, 1):
+        if run.get("kind") == "quality":
+            from .quality.view import render
+            lines.append(render(run, screen))
+            continue
         lines.extend(screen.header(run, f"Run {index}" if len(runs) > 1 else None))
         for group in run["groups"]:
             lines.append(screen.workload_title(run, group))
@@ -589,7 +593,7 @@ def read_key():
 
 
 def browse(paths):
-    """Return True only when the user explicitly chooses to start a new test."""
+    """Return True for Speed, 'quality' for Quality, False to leave the viewer."""
     current = selected = metric = 0
     run = load_run(paths[0]) if paths else None
     notice = ""
@@ -600,10 +604,14 @@ def browse(paths):
             except (AttributeError, OSError, ValueError):
                 size = shutil.get_terminal_size()
             screen = Screen(min(106, max(32, size.columns - 2)), color=vt and "NO_COLOR" not in os.environ)
-            if run:
+            quality = run and run.get("kind") == "quality"
+            if quality:
+                from .quality.view import render
+                view = render(run, screen, f"{current + 1}/{len(paths)}", size.lines)
+            elif run:
                 view = screen.render(run, selected, metric, f"{current + 1}/{len(paths)}", size.lines)
             else:
-                view = "/// SPEEDBENCH\n\nNo saved runs yet.\n\n[N] New test    [Q] Quit"
+                view = "/// SPEEDBENCH\n\nNo saved runs yet.\n\n[N] Speed test    [E] Quality    [Q] Quit"
             if notice:
                 view = view.rsplit("\n", 1)[0] + "\n" + fit(notice, screen.width)
                 notice = ""
@@ -619,6 +627,8 @@ def browse(paths):
                 return False
             if key == "n":
                 return True
+            if key == "e":
+                return "quality"
             if not run:
                 continue
             if key == "p":
@@ -629,13 +639,13 @@ def browse(paths):
                 except (OSError, ValueError) as exc:
                     notice = str(exc)
                 continue
-            if run["groups"] and key in ("up", "down", "j", "k"):
+            if run.get("groups") and key in ("up", "down", "j", "k"):
                 selected = (selected + (1 if key in ("down", "j") else -1)) % len(run["groups"])
-            elif key in ("1", "2", "3", "4", "5", "6") and int(key) <= len(run_metrics(run)):
+            elif not quality and key in ("1", "2", "3", "4", "5", "6") and int(key) <= len(run_metrics(run)):
                 metric = int(key) - 1
             elif key in ("left", "right", "h", "l"):
                 current = (current + (1 if key in ("left", "h") else -1)) % len(paths)
                 run = load_run(paths[current])
-                if metric >= len(run_metrics(run)):
+                if run.get("kind") == "quality" or metric >= len(run_metrics(run)):
                     metric = 0
                 selected = 0

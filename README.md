@@ -1,4 +1,4 @@
-**English** · [한국어](README.ko.md)　|　[Usage](docs/usage.md) · [Sampling & metrics](docs/README.md)
+**English** · [한국어](README.ko.md)　|　[Usage](docs/usage.md) · [Sampling & metrics](docs/README.md) · [Quality](docs/quality/README.md)
 
 ![SpeedBench](docs/assets/speedbench.png)
 
@@ -13,11 +13,24 @@ Works with OpenAI-compatible streaming Chat Completions endpoints, including vLL
 
 **Use Standard to compare Decode by workload.** We recommend running each workload twice, with Thinking enabled and disabled on the server. Check the Thinking share alongside Decode. Reasoning can consume the entire 256-token output budget before a visible answer appears. [How to compare paired runs](docs/usage.md#thinking).
 
+## Compare answer quality with Quality v1.0.1
+
+Press **E** in the viewer to repeat the same evaluation after changing quantization or inference settings. Hard runs 100 items by default, Very Hard runs 150 and Extreme runs 180. Each covers all ten domains.
+
+~~~console
+SpeedBench.exe quality --png
+SpeedBench.exe quality --difficulty very-hard --concurrency 4 --png
+~~~
+
+`--concurrency` defaults to 1. With a limit of 4, the client evaluates up to four questions at a time and runs just three when three remain. Repeat older evaluations with `quality --version 1`. Check [context requirements](docs/quality/README.md) before starting Extreme.
+
+The Windows EXE includes the full Quality question bank and the coding evaluator. [Options and server requirements](docs/quality/README.md) · [Question sources](docs/quality/DATASETS.md) · [Scoring and limitations](docs/quality/METHODOLOGY.md)
+
 ## Windows executable
 
-[Download SpeedBench.exe for Windows x64](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe) · [SHA-256 checksum](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe.sha256) · [v1.0.0 release notes](https://github.com/gpdev-Pilcothink/SpeedBench/releases/tag/v1.0.0)
+[Download SpeedBench.exe for Windows x64](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.1/SpeedBench.exe) · [SHA-256 checksum](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.1/SpeedBench.exe.sha256) · [v1.0.1 release notes](https://github.com/gpdev-Pilcothink/SpeedBench/releases/tag/v1.0.1)
 
-Put `SpeedBench.exe` in a writable folder and double-click it. Press **N** and enter your server address. Python is optional. To run all workloads and save an image from CMD, use
+Put `SpeedBench.exe` in a writable folder and double-click it. Press **N** for speed or **E** for Quality, then enter your server address when prompted. No separate Python installation is needed. To run all workloads and save an image from CMD, use
 
 ```console
 .\SpeedBench.exe run --workload all --png
@@ -27,7 +40,7 @@ With `--png`, CMD saves `runs/RUN_ID/summary.png` beside the EXE and opens the s
 
 ## Install with Python
 
-Download or clone this repository, open a terminal in the project directory and use Python 3.10 or later.
+Download or clone this repository and open a terminal in the project directory. Speed tests require Python 3.10 or later. For Quality, use Python 3.11 or later on a platform with [Monty support](docs/quality/README.md).
 
 ```console
 python -m pip install .
@@ -124,7 +137,7 @@ speedbench run --url ENDPOINT --workload all --format markdown
 
 [한국어](README.ko.md#examples)
 
-The Standard and Hard PNG reports and the terminal results view use simulated data. The examples show an earlier output cap of 128 tokens. Version 1.0.0 defaults to 256 tokens.
+The Standard and Hard PNG reports and the terminal results view use simulated data. The examples show an earlier output cap of 128 tokens. Speed tests now default to 256 output tokens.
 
 ### Standard · eight workloads
 

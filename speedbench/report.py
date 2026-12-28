@@ -281,6 +281,9 @@ def load_run(path):
         path = path / "report.json"
     with path.open(encoding="utf-8") as file:
         run = json.load(file)
+    if isinstance(run, dict) and run.get("kind") == "quality":
+        from .quality.results import validate
+        return validate(run)
     if (not isinstance(run, dict) or run.get("schema_version") != 1 or not isinstance(run.get("groups"), list)
             or not run["groups"] and not (run.get("interrupted") and isinstance(run.get("checks"), dict)
                                           and run["checks"].get("total"))):

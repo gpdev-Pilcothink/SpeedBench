@@ -1,4 +1,4 @@
-[English](README.md) · **한국어**　|　[사용법](docs/usage.ko.md) · [데이터 추출과 측정 원리](docs/README.ko.md)
+[English](README.md) · **한국어**　|　[사용법](docs/usage.ko.md) · [데이터 추출과 측정 원리](docs/README.ko.md) · [Quality](docs/quality/README.ko.md)
 
 ![SpeedBench](docs/assets/speedbench.png)
 
@@ -13,11 +13,24 @@
 
 **분야별 디코딩 속도를 비교할 때는 Standard를 사용하세요.** 서버에서 Thinking을 켠 상태와 끈 상태를 각각 측정하고, 디코딩 속도와 Thinking 비율을 함께 비교하는 것을 권장합니다. 출력 상한 256토큰을 전부 추론에 쓰면 최종 답변이 보이지 않을 수 있습니다. [두 조건을 비교하는 방법](docs/usage.ko.md#thinking)
 
+## Quality v1.0.1로 답변 품질 비교하기
+
+양자화나 추론 설정을 바꾼 뒤 같은 시험을 다시 풀려면 시작 화면에서 **E**를 누르세요. Hard 100문항이 기본이며 Very Hard는 150문항, Extreme은 180문항입니다. 모든 난이도에서 10개 영역을 평가합니다.
+
+~~~console
+SpeedBench.exe quality --png
+SpeedBench.exe quality --difficulty very-hard --concurrency 4 --png
+~~~
+
+`--concurrency`의 기본값은 1입니다. 4로 설정하면 최대 4개 문항을 동시에 풀고, 3개만 남으면 3개만 진행합니다. 이전 평가는 `quality --version 1`로 재현할 수 있습니다. Extreme을 실행하기 전에는 [필요한 컨텍스트 길이](docs/quality/README.ko.md)를 확인하세요.
+
+Windows EXE에는 Quality 문항 팩과 코딩 채점기가 포함되어 있습니다. [실행 옵션과 서버 요구 사항](docs/quality/README.ko.md) · [문항 출처](docs/quality/DATASETS.ko.md) · [채점과 한계](docs/quality/METHODOLOGY.ko.md)
+
 ## Windows EXE로 시작하기
 
-[Windows x64용 SpeedBench.exe 다운로드](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe) · [SHA-256 체크섬](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe.sha256) · [v1.0.0 릴리스 노트](https://github.com/gpdev-Pilcothink/SpeedBench/releases/tag/v1.0.0)
+[Windows x64용 SpeedBench.exe 다운로드](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.1/SpeedBench.exe) · [SHA-256 체크섬](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.1/SpeedBench.exe.sha256) · [v1.0.1 릴리스 노트](https://github.com/gpdev-Pilcothink/SpeedBench/releases/tag/v1.0.1)
 
-`SpeedBench.exe`를 쓰기 가능한 폴더에 넣고 더블클릭합니다. Python 설치 없이 **N**으로 시작하고 서버 주소를 입력합니다. CMD에서 전체 측정과 PNG 저장을 한 번에 하려면 다음 명령을 실행하세요.
+`SpeedBench.exe`를 쓰기 가능한 폴더에 넣고 더블클릭합니다. Python을 따로 설치할 필요가 없습니다. 속도 측정은 **N**, 품질 평가는 **E**를 누른 뒤 안내에 따라 서버 주소를 입력하세요. CMD에서 전체 측정과 PNG 저장을 한 번에 하려면 다음 명령을 실행하세요.
 
 ```console
 .\SpeedBench.exe run --workload all --png
@@ -27,7 +40,7 @@
 
 ## Python으로 설치
 
-저장소를 다운로드하거나 복제하고, 프로젝트 폴더에서 터미널을 엽니다. Python 3.10 이상이 필요합니다.
+저장소를 다운로드하거나 복제하고, 프로젝트 폴더에서 터미널을 엽니다. 속도 측정에는 Python 3.10 이상이 필요합니다. Quality는 [Monty를 지원하는 환경](docs/quality/README.ko.md)에서 Python 3.11 이상으로 설치하세요.
 
 ```console
 python -m pip install .
@@ -124,7 +137,7 @@ speedbench run --url ENDPOINT --workload all --format markdown
 
 [English](README.md#examples)
 
-아래는 예시 데이터를 사용한 Standard·Hard PNG 보고서와 터미널 결과 화면입니다. 이미지의 출력 상한은 이전 설정인 128토큰이며, v1.0.0의 기본값은 256토큰입니다.
+아래는 예시 데이터를 사용한 Standard·Hard PNG 보고서와 터미널 결과 화면입니다. 이미지의 출력 상한은 이전 설정인 128토큰이며, 현재 속도 측정의 기본 출력 상한은 256토큰입니다.
 
 ### Standard · 8개 분야
 

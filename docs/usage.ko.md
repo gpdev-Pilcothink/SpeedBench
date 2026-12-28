@@ -4,6 +4,8 @@
 
 # SpeedBench 사용법
 
+독립적인 100·150·180문항 평가는 [Quality 사용법](quality/README.ko.md)을 참고하세요.
+
 [Windows EXE](#windows) · [시작하기](#start) · [회차와 동시성](#rounds) · [Thinking 비교](#thinking) · [입력 데이터](#data) · [정답 검사](#checks) · [자동화](#automation) · [결과](#results) · [전체 옵션](#options)
 
 > [!WARNING]
@@ -13,11 +15,11 @@
 
 ## Windows EXE 실행
 
-[Windows x64용 SpeedBench.exe 다운로드](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe) · [SHA-256 체크섬](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe.sha256) · [v1.0.0 릴리스 노트](https://github.com/gpdev-Pilcothink/SpeedBench/releases/tag/v1.0.0)
+[Windows x64용 SpeedBench.exe 다운로드](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.1/SpeedBench.exe) · [SHA-256 체크섬](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.1/SpeedBench.exe.sha256) · [v1.0.1 릴리스 노트](https://github.com/gpdev-Pilcothink/SpeedBench/releases/tag/v1.0.1)
 
 [English](usage.md#windows) · [위로](#top)
 
-Windows x64용 단일 `SpeedBench.exe`에는 Python, 토크나이저 라이브러리, PNG 생성기와 글꼴이 포함됩니다. 쓰기 가능한 폴더에 두고 더블클릭한 다음 **N**을 누르세요. 아래 CMD 예시는 각각 결과 보기, 전체 측정과 PNG 저장, 폐쇄망 준비를 실행합니다.
+Windows x64용 단일 `SpeedBench.exe`에는 Python, 토크나이저 라이브러리, PNG 생성기와 글꼴이 포함됩니다. 쓰기 가능한 폴더에 두고 더블클릭한 다음 속도 측정은 **N**, [품질 평가](quality/README.ko.md)는 **E**를 누르세요. 아래 CMD 예시는 각각 결과 보기, 전체 측정과 PNG 저장, 폐쇄망 준비를 실행합니다.
 
 ```console
 .\SpeedBench.exe
@@ -25,7 +27,7 @@ Windows x64용 단일 `SpeedBench.exe`에는 Python, 토크나이저 라이브�
 .\SpeedBench.exe prepare-data --hard
 ```
 
-처음 열면 저장된 결과만 찾습니다. 기본 폴더는 실행 파일 옆에 필요할 때 생성합니다. `checks.csv`는 검사 시, `summary.png`는 `--png`나 **P**로 내보낼 때만 생깁니다.
+처음 열면 저장된 결과만 찾습니다. 속도 측정 시 필요에 따라 실행 파일 옆에 다음 폴더를 만듭니다. `checks.csv`는 검사 시, `summary.png`는 `--png`나 **P**로 내보낼 때만 생깁니다.
 
 ```text
 SpeedBench.exe
@@ -41,7 +43,7 @@ runs/
     summary.png
 ```
 
-`--version`으로 버전을, 단일 실행 파일의 `--licenses`로 구성 요소의 고지를 볼 수 있습니다. 서명되지 않은 테스트판은 [SmartScreen 경고](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)가 표시될 수 있습니다. 배포 출처와 파일 해시를 확인하고 일반 사용자 권한으로 실행하세요.
+`--version`으로 버전을, 단일 실행 파일의 `--licenses`로 구성 요소의 고지를 볼 수 있습니다. 서명되지 않은 실행 파일에는 [SmartScreen 경고](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)가 표시될 수 있습니다. 배포 출처와 파일 해시를 확인하고 일반 사용자 권한으로 실행하세요.
 
 <a name="start"></a>
 

@@ -1,2 +1,3 @@
 # Keep the verified OpenAI encoding byte-identical on Windows.
 speedbench/encodings/*.tiktoken binary
+speedbench/quality/*.sbq binary

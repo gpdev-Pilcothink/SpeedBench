@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import importlib.metadata
 import os
+import sysconfig
 import sys
 import tempfile
 from pathlib import Path
@@ -40,11 +42,16 @@ def notices():
         sections.extend(Path(p.locate()).read_text(encoding="utf-8") for p in docs)
     for path in sorted((ROOT / "speedbench" / "fonts").glob("*-OFL.txt")):
         sections.append(path.name + "\n" + path.read_text(encoding="utf-8"))
+    sections.append((ROOT / "speedbench" / "quality" / "NOTICES.txt").read_text(encoding="utf-8"))
+    runtime = importlib.metadata.distribution("pydantic-monty-runtime")
+    license_path = next(p.locate() for p in runtime.files if p.name == "LICENSE")
+    sections.append("Pydantic Monty (client and worker) " + runtime.version + "\n"
+                    + Path(license_path).read_text(encoding="utf-8"))
     return "\n\n".join(sections)
 
 
 def version_resource(version):
-    values = tuple(int(piece) for piece in version.split(".")) + (0,)
+    values = tuple(int(piece) for piece in version.split(".")[:3]) + (0,)
     return f"""VSVersionInfo(
   ffi=FixedFileInfo(filevers={values}, prodvers={values}, mask=0x3f, flags=0,
                     OS=0x40004, fileType=1, subtype=0, date=(0,0)),
@@ -67,8 +74,23 @@ def main():
 
     sys.path.insert(0, str(ROOT))
     from speedbench import __version__
+    from speedbench.quality import LEVELS, PACK_HASHES
+    from speedbench.quality.bank import Bank
 
-    output = ROOT / "dist"
+    monty = Path(sysconfig.get_path("scripts")) / "monty.exe"
+    if not monty.is_file() or importlib.metadata.version("pydantic-monty") != "1.7.0":
+        raise SystemExit("Install pydantic-monty 1.7.0 for Quality.")
+    packs = []
+    for version in PACK_HASHES:
+        with Bank(version=version) as bank:
+            if sum(1 for _ in bank.items("extreme")) != LEVELS["extreme"]:
+                raise SystemExit(f"Incomplete Quality bank v{version}")
+            packs.extend(["--add-data", str(bank.path) + ":speedbench/quality"])
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=ROOT / "dist", help="directory for the EXE and SHA-256")
+    output = parser.parse_args().out.resolve()
+    output.mkdir(parents=True, exist_ok=True)
     build = ROOT / "build"
     build.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=build, prefix="package-") as folder:
@@ -94,18 +116,23 @@ def main():
         PyInstaller.__main__.run([
             "--onefile", "--console", "--noupx", "--name", "SpeedBench", "--log-level", "WARN",
             "--icon", str(work / "speedbench.ico"), "--version-file", str(work / "version.txt"),
-            "--distpath", str(output), "--workpath", str(work / "work"), "--specpath", str(work),
+            "--distpath", str(work / "output"), "--workpath", str(work / "work"), "--specpath", str(work),
             "--paths", str(ROOT), "--collect-data", "jsonschema_specifications",
             # The native Parquet reader imports its array module dynamically.
             "--hidden-import", "arro3.core",
+            # The embedded runtime imports its worker locator from native bindings.
+            "--hidden-import", "pydantic_monty._binary",
             "--add-data", str(ROOT / "speedbench" / "encodings") + ":speedbench/encodings",
             "--add-data", str(ROOT / "speedbench" / "fonts") + ":speedbench/fonts",
+            *packs,
+            "--add-binary", str(monty) + ":speedbench/quality",
             "--add-data", str(work / "THIRD_PARTY_NOTICES.txt") + ":.",
             "--exclude-module", "huggingface_hub", "--exclude-module", "tkinter",
             "--exclude-module", "pip", "--exclude-module", "pytest",
             str(entry),
         ])
-    path = output / "SpeedBench.exe"
+        path = output / "SpeedBench.exe"
+        (work / "output" / path.name).replace(path)
     checksum = hashlib.sha256(path.read_bytes()).hexdigest()
     (output / "SpeedBench.exe.sha256").write_text(f"{checksum}  {path.name}\n", encoding="ascii")
     print(f"Built {path.name} v{__version__}  {path.stat().st_size:,} bytes  SHA-256 {checksum}")

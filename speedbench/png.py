@@ -69,6 +69,9 @@ def _level_panels(groups, levels):
 
 
 def _render(run):
+    if run.get("kind") == "quality":
+        from .quality.png import render
+        return render(run)
     image, drawing, _ = require_pillow()
     groups, settings = run["groups"], run["settings"]
     concurrent = any("concurrent_decode_tps" in g["stats"] for g in groups)

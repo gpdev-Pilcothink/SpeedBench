@@ -4,6 +4,8 @@
 
 # Using SpeedBench
 
+For the separate 100, 150 or 180 item evaluation, see the [Quality guide](quality/README.md).
+
 [Windows EXE](#windows) · [Start](#start) · [Rounds](#rounds) · [Thinking](#thinking) · [Data](#data) · [Answer checks](#checks) · [Automation](#automation) · [Results](#results) · [Options](#options)
 
 > [!WARNING]
@@ -13,11 +15,11 @@
 
 ## Windows executable
 
-[Download SpeedBench.exe for Windows x64](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe) · [SHA-256 checksum](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.0/SpeedBench.exe.sha256) · [v1.0.0 release notes](https://github.com/gpdev-Pilcothink/SpeedBench/releases/tag/v1.0.0)
+[Download SpeedBench.exe for Windows x64](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.1/SpeedBench.exe) · [SHA-256 checksum](https://github.com/gpdev-Pilcothink/SpeedBench/releases/download/v1.0.1/SpeedBench.exe.sha256) · [v1.0.1 release notes](https://github.com/gpdev-Pilcothink/SpeedBench/releases/tag/v1.0.1)
 
 [한국어](usage.ko.md#windows) · [Top](#top)
 
-The single Windows x64 `SpeedBench.exe` includes Python, the tokenizer library, PNG rendering and fonts. Double-click it from a writable folder and press **N**. These CMD examples open history, run the full suite with PNG export and prepare data for offline use, respectively.
+The single Windows x64 `SpeedBench.exe` includes Python, the tokenizer library, PNG rendering and fonts. Double-click it from a writable folder and press **N** for speed or **E** for [Quality](quality/README.md). These CMD examples open history, run the full suite with PNG export and prepare data for offline use, respectively.
 
 ```console
 .\SpeedBench.exe
@@ -25,7 +27,7 @@ The single Windows x64 `SpeedBench.exe` includes Python, the tokenizer library, 
 .\SpeedBench.exe prepare-data --hard
 ```
 
-Opening the app only looks for saved results. By default it creates these folders beside the executable as needed. `checks.csv` requires checks and `summary.png` requires `--png` or **P**.
+Opening the app only looks for saved results. For speed tests, it creates the following folders beside the executable as needed. `checks.csv` requires checks and `summary.png` requires `--png` or **P**.
 
 ```text
 SpeedBench.exe
@@ -41,7 +43,7 @@ runs/
     summary.png
 ```
 
-Use `--version` for the build version and `--licenses` on the EXE for bundled notices. Unsigned test builds can trigger a [SmartScreen warning](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation). Check the source and file hash before running as a regular user.
+Use `--version` for the build version and `--licenses` on the EXE for bundled notices. Unsigned builds can trigger a [SmartScreen warning](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation). Check the source and file hash before running as a regular user.
 
 <a name="start"></a>
 
